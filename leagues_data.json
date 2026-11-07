@@ -14053,5 +14053,105 @@
         "image_path": "https://static.flashscore.com/res/image/data/EBxZSOjT-GSuwY3p9.png"
       }
     ]
+  },
+  "Thailand": {
+    "Thai League 1": [
+      {
+        "id": "lKndTaXN",
+        "name": "Ayutthaya Utd",
+        "slug": "ayutthaya-united",
+        "image_path": "https://static.flashscore.com/res/image/data/rLAk3SA6-URT2U7E2.png"
+      },
+      {
+        "id": "zsaenKWk",
+        "name": "Bangkok Utd",
+        "slug": "bangkok-utd",
+        "image_path": "https://static.flashscore.com/res/image/data/tQ1P0PTH-YTZHs7OG.png"
+      },
+      {
+        "id": "r3QHlQs7",
+        "name": "Buriram",
+        "slug": "buriram-united-f-c",
+        "image_path": "https://static.flashscore.com/res/image/data/Q9V0grlC-AHLMjQO5.png"
+      },
+      {
+        "id": "Ori0c7SL",
+        "name": "Chiangrai Utd",
+        "slug": "chiangrai-utd",
+        "image_path": "https://static.flashscore.com/res/image/data/h8msOBme-8Wk0ypia.png"
+      },
+      {
+        "id": "drd0zlZS",
+        "name": "Chonburi",
+        "slug": "chonburi",
+        "image_path": "https://static.flashscore.com/res/image/data/fm6xvQA6-l8KQkpvC.png"
+      },
+      {
+        "id": "ImxRTbnJ",
+        "name": "Lamphun Warrior",
+        "slug": "lamphun-warrior",
+        "image_path": "https://static.flashscore.com/res/image/data/W0X4m5U0-6chnFpDH.png"
+      },
+      {
+        "id": "hI9jm0Hq",
+        "name": "Pathum United",
+        "slug": "pathum-united",
+        "image_path": "https://static.flashscore.com/res/image/data/bmPCL5WH-0pXo2qlp.png"
+      },
+      {
+        "id": "fgVmmMns",
+        "name": "Pattani",
+        "slug": "pattani",
+        "image_path": "https://static.flashscore.com/res/image/data/48CTJ6jT-4h6xogX3.png"
+      },
+      {
+        "id": "Yov9ooRk",
+        "name": "Port MTI FC",
+        "slug": "port-mti-fc",
+        "image_path": "https://static.flashscore.com/res/image/data/GI6T9L96-fcsqdDUg.png"
+      },
+      {
+        "id": "UcjkBSc4",
+        "name": "Prachuap",
+        "slug": "prachuap",
+        "image_path": "https://static.flashscore.com/res/image/data/0zMr9yRq-IyW2TNZo.png"
+      },
+      {
+        "id": "WfRreYSb",
+        "name": "Rasisalai Utd",
+        "slug": "rasisalai-united",
+        "image_path": "https://static.flashscore.com/res/image/data/ju745yU0-l8KQkpvC.png"
+      },
+      {
+        "id": "ppiiJg9Q",
+        "name": "Ratchaburi",
+        "slug": "ratchaburi",
+        "image_path": "https://static.flashscore.com/res/image/data/UojoWS86-EqcBTBE3.png"
+      },
+      {
+        "id": "2yziZgpF",
+        "name": "Rayong FC",
+        "slug": "rayong-fc",
+        "image_path": "https://static.flashscore.com/res/image/data/vivYY26k-KdMz8rw5.png"
+      },
+      {
+        "id": "GfZzY0aO",
+        "name": "Sisaket United",
+        "slug": "sisaket-united",
+        "image_path": "https://static.flashscore.com/res/image/data/ra587OAN-KW2QDOLE.png"
+      },
+      {
+        "id": "KQyceoMu",
+        "name": "Sukhothai",
+        "slug": "sukhothai",
+        "image_path": "https://static.flashscore.com/res/image/data/AHOGVFWH-80ikQqiO.png"
+      },
+      {
+        "id": "vRlEPIv3",
+        "name": "Uthai Thani",
+        "slug": "uthai-thani",
+        "image_path": "https://static.flashscore.com/res/image/data/IVvFuAle-WQMIi69a.png"
+      }
+    ]
   }
 }
