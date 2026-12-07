@@ -1046,10 +1046,6 @@ body {
     -->
     
 <div id="sw-odds-block" style="background:#fff;border:1px solid #e0e0e0;border-radius:6px;margin:8px 16px;padding:8px 12px;font-size:12px;">
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-    <b style="font-size:12px;">SteamWatch Odds</b>
-    <span id="sw-odds-stamp" style="color:#64748b;font-size:11px;">loading…</span>
-  </div>
   <div id="sw-odds-body" style="margin-top:6px;color:#64748b;">loading…</div>
   <div id="sw-odds-chart" style="display:none;margin-top:6px;"></div>
 </div>
@@ -3283,7 +3279,7 @@ document.addEventListener('click', function(ev) {
   var SW_HOME='{{my_name}}', SW_AWAY='{{opponent_name}}', SW_KO='{{kickoff_ts}}';
   var SW_OPEN=null;
   function swF2(x){return x==null?'—':(+x).toFixed(2);}
-  function swFmt(s){if(!s)return '';var d=new Date(s.endsWith('Z')?s:s+'Z');var p=function(n){return String(n).padStart(2,'0');};return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
+  function swFmt(s){if(!s)return '';var iso=/Z$|[+-]\d\d:\d\d$/.test(s)?s:s+'Z';var d=new Date(iso);var p=function(n){return String(n).padStart(2,'0');};return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
   function swChg(o){if(!o||o.opening_odds==null||o.current_odds==null||!o.opening_odds)return null;
     return Math.round((o.current_odds-o.opening_odds)/o.opening_odds*100*100)/100;}
   function swCell(sel,o,mid){
@@ -3300,19 +3296,18 @@ document.addEventListener('click', function(ev) {
       +'</div><div>'+chh+'</div></div>';}
   function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');}
   async function swLoad(){
-    var body=document.getElementById('sw-odds-body'),stamp=document.getElementById('sw-odds-stamp');
+    var body=document.getElementById('sw-odds-body');
     try{
       var q='/archive/api/by-teams?home='+encodeURIComponent(SW_HOME)+'&away='+encodeURIComponent(SW_AWAY)+'&kickoff_ts='+encodeURIComponent(SW_KO);
       var d=await (await fetch(q,{cache:'no-store'})).json();
-      if(!d.found){body.innerHTML='No SteamWatch tracking for this match yet — saved values will appear once the odds sync covers it.';stamp.textContent='SteamWatch';return;}
+      if(!d.found){body.innerHTML='No SteamWatch tracking for this match yet — saved values will appear once the odds sync covers it.;return;}
       var it=d.item,o=it.odds,mid=it.match.id;
-      stamp.innerHTML='SteamWatch · updated '+(it.source_updated_at?swFmt(it.source_updated_at):'—')+' · auto-sync 10 min';
+
       body.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap">'
         +swCell('1',o['Home Win'],mid)+swCell('X',o['Draw'],mid)+swCell('2',o['Away Win'],mid)+'</div>'
-        +'<div style="color:#94a3b8;font-size:10px;margin-top:4px">Left value = Opening (fixed) · right = latest Current (SteamWatch) · click a current value for line movement</div>';
       document.querySelectorAll('.sw-cu[data-mid]').forEach(function(el){
         el.addEventListener('click',function(){swToggle(el.dataset.mid,el.dataset.sel);});});
-    }catch(e){body.innerHTML='SteamWatch odds temporarily unavailable — last saved values will show when the connection returns.';stamp.textContent='SteamWatch';}
+    }catch(e){body.innerHTML='SteamWatch odds temporarily unavailable — last saved values will show when the connection returns.'}
   }
   async function swToggle(mid,sel){
     var box=document.getElementById('sw-odds-chart');
