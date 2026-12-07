@@ -153,7 +153,7 @@ async function toggleChart(mid,sel){
  document.querySelectorAll('.chartbox').forEach(b=>{if(b!==box)b.style.display='none';});
  OPEN_CHART={mid,sel};
  box.style.display='block';
- box.innerHTML='<div class="loading">Loading SteamWatch odds history…</div>';
+ box.innerHTML='<div class="loading">Loading Odds...</div>';
  let h;
  try{h=await (await fetch('/upcoming/api/match/'+mid+'/history',{cache:'no-store'})).json();}
  catch(e){box.innerHTML='<div class="loading">Failed to load history. Saved current odds are still shown above.</div>';return;}
