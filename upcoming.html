@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upcoming Matches — LineupValue</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;margin:0;background:#f8f9fc;color:#1f2b40;font-size:13px}
+.wrap{max-width:1240px;margin:0 auto;padding:14px 16px 40px}
+.topbar{display:flex;align-items:center;gap:10px;padding:2px 0 10px}
+.topbar .back{font-size:12px;color:#2e7af8;text-decoration:none;font-weight:700;margin-left:auto}
+.topbar .back:hover{text-decoration:underline}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.bar .fbtn{padding:4px 12px;border-radius:4px;border:1px solid #d5d9e8;background:#fff;cursor:pointer;font-weight:700;font-size:12px;color:#64748b}
+.bar .fbtn.active{background:#2e7af8;color:#fff;border-color:#2e7af8}
+.bar input[type=date]{padding:3px 6px;border:1px solid #d5d9e8;border-radius:4px;background:#fff;font-size:12px;color:#1f2b40}
+.stamp{font-size:11px;color:#64748b;margin-bottom:8px}
+.stamp b{color:#17843f}
+.competition{background:#fff;border:1px solid #e0e0e0;border-radius:6px;margin-bottom:10px;overflow:hidden}
+.comp-head{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;background:#1f2b40;color:#fff;font-weight:700;font-size:12px;user-select:none}
+.comp-head .cnt{margin-left:auto;background:#2e7af8;border-radius:10px;padding:1px 9px;font-size:11px}
+.comp-head .arr{transition:transform .15s}
+.competition.closed .comp-body{display:none}
+.competition.closed .arr{transform:rotate(-90deg)}
+.match{border-top:1px solid #e8eef7;padding:8px 12px}
+.match-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.teams{display:flex;align-items:center;gap:6px;min-width:280px;flex:1}
+.team-link{cursor:pointer;text-decoration:none;color:#1f2b40;font-weight:700;font-size:13px}
+.team-link:hover{color:#2e7af8;text-decoration:underline}
+.vs{color:#94a3b8;font-size:11px}
+.ko{font-variant-numeric:tabular-nums;color:#64748b;font-size:12px;min-width:120px}
+.odds{display:flex;gap:6px;flex-wrap:wrap}
+.odd{border:1px solid #e0e0e0;border-radius:6px;padding:4px 8px;min-width:96px;background:#f8f9fc;text-align:center}
+.odd .sel{font-size:10px;color:#64748b;font-weight:700}
+.odd .row{display:flex;gap:8px;justify-content:center;align-items:baseline;margin-top:2px}
+.odd .op{font-size:12px;color:#64748b}
+.odd .cu{font-size:14px;font-weight:800;color:#1f2b40;cursor:pointer;padding:1px 6px;border-radius:4px}
+.odd .cu:hover{background:#e8eef7}
+.odd .cu.nodata{color:#94a3b8;cursor:default}
+.odd .cu.nodata:hover{background:transparent}
+.chg{font-size:11px;font-weight:700}
+.chg.up{color:#dc3545}
+.chg.down{color:#17843f}
+.chg.flat{color:#e67e22}
+.chartbox{margin-top:6px;background:#fff;border:1px solid #d5d9e8;border-radius:6px;padding:6px}
+.chartbox svg{width:100%;height:170px;display:block}
+.chartbox .loading{padding:20px;text-align:center;color:#64748b;font-size:12px}
+.mini{font-size:10px;color:#94a3b8;margin-top:3px}
+.stale{display:inline-block;background:#fff3cd;color:#856404;border-radius:4px;padding:0 6px;font-size:10px;font-weight:700}
+@media (max-width:720px){
+ .teams{min-width:100%}
+ .odds{width:100%}
+ .odd{flex:1;min-width:88px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="javascript:history.back()">← LineupValue</a>
+  </div>
+  <div class="bar" id="datebar">
+    <div class="fbtn active" data-date="">All Matches</div>
+    <div class="fbtn" data-date="today">Today</div>
+    <div class="fbtn" data-date="tomorrow">Tomorrow</div>
+    <input type="date" id="f-date">
+  </div>
+  <div class="stamp" id="stamp">Loading… <span class="stale" style="display:none">stale</span></div>
+  <div id="comps"><div class="stamp">Loading…</div></div>
+</div>
+<script>
+let CUR_DATE='';
+let OPEN_CHART=null; // {mid, sel}
+function qs(){const p=new URLSearchParams();if(CUR_DATE)p.set('date',CUR_DATE);return p.toString();}
+function fmtD(s){if(!s)return '';const d=new Date(s.endsWith('Z')?s:s+'Z');
+ const p=n=>String(n).padStart(2,'0');
+ return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
+function f2(x){return x==null?'—':(+x).toFixed(2);}
+function chgOf(o){if(!o||o.opening_odds==null||o.current_odds==null||!o.opening_odds)return null;
+ return Math.round((o.current_odds-o.opening_odds)/o.opening_odds*100*100)/100;}
+function chgHTML(o){const c=chgOf(o);if(c==null)return '';
+ if(o.current_odds===o.opening_odds)return '<span class="chg flat">0%</span>';
+ const cls=c<0?'up':'down',arr=c<0?'↑':'↓';
+ return `<span class="chg ${cls}">${arr}${Math.abs(c)}%</span>`;}
+function oddsCellHTML(sel,o,mid,has_hist){
+ const cu=o&&o.current_odds!=null?f2(o.current_odds):null;
+ const clickable=!!cu&&has_hist;
+ return `<div class="odd">
+   <div class="sel">${sel}</div>
+   <div class="row">
+     <span class="op" title="Opening Odds (SteamWatch)">${f2(o&&o.opening_odds)}</span>
+     <span class="cu ${clickable?'':'nodata'}" data-mid="${mid}" data-sel="${sel}"
+       title="${clickable?'Click: odds movement chart (SteamWatch history)':'Current Odds (SteamWatch)'}">${cu||'—'}</span>
+   </div>
+   <div class="chg-row">${chgHTML(o)}</div>
+ </div>`;}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+async function load(){
+ document.getElementById('comps').innerHTML='<div class="stamp">Loading…</div>';
+ const d=await (await fetch('/upcoming/api/matches?'+qs(),{cache:'no-store'})).json();
+ const st=document.getElementById('stamp');
+ if(d.last_update){const age=Math.round((Date.now()-new Date(d.last_update))-0)/1;
+   st.innerHTML=`Odds source: <b>SteamWatch</b> · last successful update: <b>${fmtD(d.last_update)}</b> (auto-sync every 10 min)`;}
+ else st.innerHTML='Odds source: <b>SteamWatch</b> · no updates yet';
+ const box=document.getElementById('comps');
+ if(!d.items.length){box.innerHTML='<div class="stamp">No upcoming matches.</div>';return;}
+ const byComp={};
+ d.items.forEach(it=>{(byComp[it.match.competition]=byComp[it.match.competition]||[]).push(it);});
+ let html='';
+ for(const comp of d.comps){
+   const items=byComp[comp.competition]||[];
+   html+=`<div class="competition">
+     <div class="comp-head" onclick="this.parentNode.classList.toggle('closed')">
+       <span class="arr">▾</span> ${esc(comp.competition)} <span style="opacity:.6">(${esc(comp.country)})</span>
+       <span class="cnt">${comp.count} matches</span>
+     </div>
+     <div class="comp-body">`;
+   for(const it of items){
+     const m=it.match,o=it.odds;
+     html+=`<div class="match" id="m-${m.id}">
+       <div class="match-row">
+         <div class="teams">
+           <span class="team-link" data-mid="${m.id}" title="Open in LineupValue analysis (Match mode)">${esc(m.home_team)}</span>
+           <span class="vs">vs</span>
+           <span class="team-link" data-mid="${m.id}" title="Open in LineupValue analysis (Match mode)">${esc(m.away_team)}</span>
+         </div>
+         <div class="ko">${fmtD(m.kickoff_at)}</div>
+         <div class="odds">
+           ${oddsCellHTML('1',o['Home Win'],m.id,it.history_available)}
+           ${oddsCellHTML('X',o['Draw'],m.id,it.history_available)}
+           ${oddsCellHTML('2',o['Away Win'],m.id,it.history_available)}
+         </div>
+       </div>
+       <div class="mini">Opening odds are fixed at first sighting · Current odds: last saved SteamWatch value${it.source_updated_at?' · updated '+fmtD(it.source_updated_at):''}</div>
+       <div class="chartbox" id="chart-${m.id}" style="display:none"></div>
+     </div>`;
+   }
+   html+='</div></div>';
+ }
+ box.innerHTML=html;
+ bind();
+}
+function bind(){
+ document.querySelectorAll('.team-link').forEach(el=>{
+   el.addEventListener('click',async()=>{
+     const mid=el.dataset.mid;
+     el.style.opacity='.5';
+     try{
+       const r=await (await fetch('/upcoming/api/open-match/'+mid,{cache:'no-store'})).json();
+       if(r.ok&&r.url){window.open(r.url,'_blank');el.style.opacity='';}
+       else{el.style.opacity='';el.title='Not available: '+esc(r.error||'unknown');alert('Cannot open analysis page: '+(r.error||'unknown')+(r.note?'\n'+r.note:''));}
+     }catch(e){el.style.opacity='';alert('Error: '+e);}
+   });});
+ document.querySelectorAll('.cu[data-mid]').forEach(el=>{
+   el.addEventListener('click',()=>toggleChart(el.dataset.mid,el.dataset.sel));});
+}
+async function toggleChart(mid,sel){
+ const box=document.getElementById('chart-'+mid);
+ if(OPEN_CHART&&OPEN_CHART.mid===mid&&OPEN_CHART.sel===sel){box.style.display='none';OPEN_CHART=null;return;}
+ // close any other open chart
+ document.querySelectorAll('.chartbox').forEach(b=>{if(b!==box)b.style.display='none';});
+ OPEN_CHART={mid,sel};
+ box.style.display='block';
+ box.innerHTML='<div class="loading">Loading SteamWatch odds history…</div>';
+ let h;
+ try{h=await (await fetch('/upcoming/api/match/'+mid+'/history',{cache:'no-store'})).json();}
+ catch(e){box.innerHTML='<div class="loading">Failed to load history. Saved current odds are still shown above.</div>';return;}
+ const pts=(h.history||[]).filter(p=>{
+   const v=sel==='1'?p.home_odds:sel==='X'?p.draw_odds:p.away_odds;
+   return v!=null&&p.timestamp;})
+   .map(p=>({t:p.timestamp,v:sel==='1'?p.home_odds:sel==='X'?p.draw_odds:p.away_odds}))
+   .sort((a,b)=>a.t<b.t?-1:1);
+ if(!pts.length){box.innerHTML='<div class="loading">No confirmed odds history for this outcome yet from SteamWatch. Current saved odds are shown above.</div>';return;}
+ box.innerHTML=renderChart(pts,sel);
+}
+function renderChart(pts,sel){
+ const W=1000,H=170,P=38;
+ const vals=pts.map(p=>p.v);
+ let mn=Math.min(...vals),mx=Math.max(...vals);
+ if(mx-mn<0.05){const c=(mx+mn)/2;mn=c-0.05;mx=c+0.05;}
+ const pad=(mx-mn)*0.08;mn-=pad;mx+=pad;
+ const t0=new Date(pts[0].t),t1=new Date(pts[pts.length-1].t);
+ const span=Math.max(1,t1-t0);
+ const X=t=>P+(new Date(t)-t0)/span*(W-2*P);
+ const Y=v=>H-P-(v-mn)/(mx-mn)*(H-2*P);
+ let path='',dots='';
+ pts.forEach((p,i)=>{
+   const x=X(p.t),y=Y(p.v);
+   path+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
+   dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="#2e7af8"><title>${f2(p.v)} · ${fmtD(p.t)}</title></circle>`;});
+ const label=(pts,i,anchor)=>{const p=pts[i];
+   return `<text x="${X(p.t)}" y="${anchor==='top'?12:H-4}" font-size="10" fill="#64748b" text-anchor="middle">${fmtD(p.t)}</text>`;};
+ const gridY=[mn,(mn+mx)/2,mx].map(v=>
+   `<line x1="${P}" y1="${Y(v)}" x2="${W-P}" y2="${Y(v)}" stroke="#e8eef7"/><text x="4" y="${Y(v)+3}" font-size="10" fill="#94a3b8">${v.toFixed(2)}</text>`);
+ const lbl=sel==='1'?'Home (1)':sel==='X'?'Draw (X)':'Away (2)';
+ return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="background:#fff">
+   ${gridY}
+   <path d="${path}" fill="none" stroke="#2e7af8" stroke-width="1.8"/>
+   ${dots}
+   <text x="${W/2}" y="${H-4}" font-size="10" fill="#94a3b8" text-anchor="middle">${esc(pts.length)} SteamWatch snapshots · ${esc(lbl)} · decimal odds</text>
+ </svg>
+ <div class="mini">First point = Opening (SteamWatch confirmed) · last point = latest Current · hover a dot for exact value & time. Raw snapshots only — no interpolation.</div>`;}
+document.querySelectorAll('#datebar .fbtn').forEach(el=>{
+ el.addEventListener('click',()=>{
+   document.querySelectorAll('#datebar .fbtn').forEach(e=>e.classList.remove('active'));
+   el.classList.add('active');
+   CUR_DATE=el.dataset.date==='today'?new Date().toISOString().slice(0,10):el.dataset.date==='tomorrow'?new Date(Date.now()+864e5).toISOString().slice(0,10):'';
+   document.getElementById('f-date').value=CUR_DATE;
+   load();});});
+document.getElementById('f-date').addEventListener('change',e=>{
+ CUR_DATE=e.target.value;
+ document.querySelectorAll('#datebar .fbtn').forEach(x=>x.classList.remove('active'));
+ load();});
+load();
+</script>
+</body>
+</html>

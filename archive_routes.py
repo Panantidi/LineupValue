@@ -18,6 +18,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
 import pinnacle_archive as _pa
+import upcoming_matches as _um
 
 APP_DIR = _pa.APP_DIR
 
@@ -153,6 +154,39 @@ def register_archive_routes(app):
         if not d:
             return JSONResponse({"error": "match not found"}, status_code=404)
         return JSONResponse({"snapshots": d.get("snapshots", [])})
+
+    # ---------------- Upcoming Matches (SteamWatch-only odds) ------------
+    @app.get("/upcoming")
+    async def upcoming_page():
+        path = f"{_pa.APP_DIR}/upcoming.html"
+        with open(path, "r", encoding="utf-8") as f:
+            return HTMLResponse(f.read())
+
+    @app.get("/upcoming/api/matches")
+    async def upcoming_matches_api(request: Request):
+        q = request.query_params
+        return JSONResponse(_um.upcoming_list(
+            competition=q.get("competition", ""),
+            date=q.get("date", "")))
+
+    @app.get("/upcoming/api/match/{match_id}/history")
+    async def upcoming_history_api(match_id: int):
+        return JSONResponse(_pa.get_line_history(match_id))
+
+    @app.get("/upcoming/api/match/{match_id}/refresh")
+    async def upcoming_refresh_api(match_id: int):
+        return JSONResponse(_um.refresh_match(match_id))
+
+    @app.get("/upcoming/api/open-match/{match_id}")
+    async def upcoming_open_match_api(match_id: int):
+        return JSONResponse(_um.open_match_url(match_id))
+
+    @app.get("/archive/api/by-teams")
+    async def archive_by_teams_api(request: Request):
+        q = request.query_params
+        res = _um.match_by_teams(q.get("home", ""), q.get("away", ""),
+                                 int(q.get("kickoff_ts") or 0))
+        return JSONResponse(res)
 
     @app.get("/archive/export.csv")
     async def archive_export_csv(request: Request):
