@@ -32,7 +32,8 @@ _LOCK = threading.Lock()
 
 # ------------------------------------------------------------------ list
 
-def upcoming_list(competition: str = "", date: str = "") -> dict:
+def upcoming_list(competition: str = "", date: str = "",
+                  team: str = "") -> dict:
     """Upcoming matches + 1x2 odds (Opening / Current) + per-comp counts."""
     pa.init_db()
     con = pa.db()
@@ -46,6 +47,9 @@ def upcoming_list(competition: str = "", date: str = "") -> dict:
     if date:
         where.append("substr(m.kickoff_at,1,10)=?")
         args.append(date)
+    if team:
+        where.append("(m.home_team LIKE ? OR m.away_team LIKE ?)")
+        args.extend([f"%{team}%", f"%{team}%"])
     rows = con.execute(
         "SELECT m.id, m.home_team, m.away_team, m.kickoff_at, m.country, "
         "m.competition, m.league_key, m.source_event_id, "

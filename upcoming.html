@@ -58,18 +58,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;margin:0
   <div class="topbar">
     <a class="back" href="javascript:history.back()">← LineupValue</a>
   </div>
-  <div class="bar" id="datebar">
-    <div class="fbtn active" data-date="">All Matches</div>
-    <div class="fbtn" data-date="today">Today</div>
-    <div class="fbtn" data-date="tomorrow">Tomorrow</div>
-    <input type="date" id="f-date">
+  <div class="bar">
+    <input type="text" id="f-team" placeholder="Search team…" size="18">
   </div>
   <div id="comps"><div class="stamp">Loading…</div></div>
 </div>
 <script>
 let CUR_DATE='';
 let OPEN_CHART=null; // {mid, sel}
-function qs(){const p=new URLSearchParams();if(CUR_DATE)p.set('date',CUR_DATE);return p.toString();}
+function qs(){const p=new URLSearchParams();
+ const t=document.getElementById('f-team').value.trim();
+ if(t)p.set('team',t);return p.toString();}
 function fmtD(s){if(!s)return '';const iso=/Z$|[+-]\d\d:\d\d$/.test(s)?s:s+'Z';const d=new Date(iso);
  const p=n=>String(n).padStart(2,'0');
  return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
@@ -165,6 +164,7 @@ async function toggleChart(mid,sel){
    .sort((a,b)=>a.t<b.t?-1:1);
  if(!pts.length){box.innerHTML='<div class="loading">No confirmed odds history for this outcome yet from SteamWatch. Current saved odds are shown above.</div>';return;}
  box.innerHTML=renderChart(pts,sel);
+ attachSlider(box,pts,box.querySelector('svg'));
 }
 function renderChart(pts,sel){
  const W=1000,H=170,P=38;
@@ -186,24 +186,41 @@ function renderChart(pts,sel){
  const gridY=[mn,(mn+mx)/2,mx].map(v=>
    `<line x1="${P}" y1="${Y(v)}" x2="${W-P}" y2="${Y(v)}" stroke="#e8eef7"/><text x="4" y="${Y(v)+3}" font-size="10" fill="#94a3b8">${v.toFixed(2)}</text>`);
  const lbl=sel==='1'?'Home (1)':sel==='X'?'Draw (X)':'Away (2)';
- return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="background:#fff">
+ const gid='g'+Math.floor(Math.random()*1e6);
+ return `<svg id="${gid}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="background:#10192b;border-radius:6px;display:block;width:100%">
    ${gridY}
-   <path d="${path}" fill="none" stroke="#2e7af8" stroke-width="1.8"/>
+   <line id="${gid}-cur" x1="0" y1="0" x2="0" y2="${H}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="5 4" opacity="0"/>
+   <text id="${gid}-dt" x="0" y="12" font-size="10" fill="#cbd5e1" text-anchor="middle" opacity="0"></text>
+   <path d="${path}" fill="none" stroke="#4ade80" stroke-width="1.8"/>
    ${dots}
-   <text x="${W/2}" y="${H-4}" font-size="10" fill="#94a3b8" text-anchor="middle">${esc(pts.length)} SteamWatch snapshots · ${esc(lbl)} · decimal odds</text>
- </svg>
- <div class="mini">First point = Opening (SteamWatch confirmed) · last point = latest Current · hover a dot for exact value & time. Raw snapshots only — no interpolation.</div>`;}
-document.querySelectorAll('#datebar .fbtn').forEach(el=>{
- el.addEventListener('click',()=>{
-   document.querySelectorAll('#datebar .fbtn').forEach(e=>e.classList.remove('active'));
-   el.classList.add('active');
-   CUR_DATE=el.dataset.date==='today'?new Date().toISOString().slice(0,10):el.dataset.date==='tomorrow'?new Date(Date.now()+864e5).toISOString().slice(0,10):'';
-   document.getElementById('f-date').value=CUR_DATE;
-   load();});});
-document.getElementById('f-date').addEventListener('change',e=>{
- CUR_DATE=e.target.value;
- document.querySelectorAll('#datebar .fbtn').forEach(x=>x.classList.remove('active'));
- load();});
+ </svg>`;
+}
+function attachSlider(box,pts,svg){
+ const cur=svg.querySelector('line'),dt=svg.querySelector('text[id$="-dt"]');
+ const t0=new Date(pts[0].t),t1=new Date(pts[pts.length-1].t);
+ const span=Math.max(1,new Date(t1)-new Date(t0));
+ const vb=svg.viewBox.baseVal,W=vb.width,H=vb.height,P=38;
+ const X=t=>P+(new Date(t)-t0)/span*(W-2*P);
+ function move(ev){
+  const rect=svg.getBoundingClientRect();
+  const w=rect.width||W;
+  const cx=((ev.touches?ev.touches[0].clientX:ev.clientX)-rect.left)/w*W;
+  let best=null,bd=1e9;
+  pts.forEach(p=>{const d=Math.abs(X(p.t)-cx);if(d<bd){bd=d;best=p;}});
+  if(!best)return;
+  const x=X(best.t);
+  cur.setAttribute('x1',x);cur.setAttribute('x2',x);cur.setAttribute('opacity','0.9');
+  dt.setAttribute('x',Math.min(Math.max(x,60),W-60));
+  dt.setAttribute('opacity','1');
+  dt.textContent=fmtD(best.t)+'  ·  '+best.v.toFixed(2);
+ }
+ svg.addEventListener('mousemove',move);
+ svg.addEventListener('touchmove',e=>{move(e);e.preventDefault();},{passive:false});
+ svg.addEventListener('mouseleave',()=>{cur.setAttribute('opacity','0');dt.setAttribute('opacity','0');});
+}
+let _tmr=null;
+document.getElementById('f-team').addEventListener('input',e=>{
+ clearTimeout(_tmr);_tmr=setTimeout(load,350);});
 load();
 </script>
 </body>

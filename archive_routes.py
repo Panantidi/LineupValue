@@ -167,7 +167,8 @@ def register_archive_routes(app):
         q = request.query_params
         return JSONResponse(_um.upcoming_list(
             competition=q.get("competition", ""),
-            date=q.get("date", "")))
+            date=q.get("date", ""),
+            team=q.get("team", "")))
 
     @app.get("/upcoming/api/match/{match_id}/history")
     async def upcoming_history_api(match_id: int):
