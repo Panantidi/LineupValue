@@ -382,7 +382,9 @@
     ],
     "league": "Ukraine > Premier League",
     "name": "Shakhtar Donetsk",
-    "rotowire_seen": []
+    "rotowire_seen": [
+      "FC Shakhtar Donetsk"
+    ]
   },
   "4ETLrR7n": {
     "aliases": [],
@@ -666,7 +668,9 @@
     ],
     "league": "USA > MLS",
     "name": "Seattle Sounders",
-    "rotowire_seen": []
+    "rotowire_seen": [
+      "Seattle Sounders FC"
+    ]
   },
   "6VbkuOqa": {
     "aliases": [
@@ -4385,7 +4389,9 @@
     ],
     "league": "Belgium > Jupiler Pro League",
     "name": "Club Brugge KV",
-    "rotowire_seen": []
+    "rotowire_seen": [
+      "Club Brugge"
+    ]
   },
   "riaqqurF": {
     "aliases": [

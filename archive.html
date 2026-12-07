@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinnacle Archive</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;margin:0;background:#f8f9fc;color:#1f2b40;font-size:13px}
+.wrap{max-width:1240px;margin:0 auto;padding:14px 16px}
+.topbar{display:flex;align-items:center;gap:10px;padding:2px 0 10px}
+.topbar .back{font-size:12px;color:#2e7af8;text-decoration:none;font-weight:700;margin-left:auto}
+.topbar .back:hover{text-decoration:underline}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.bar label{font-size:12px;color:#64748b}
+.bar select{padding:3px 6px;border:1px solid #d5d9e8;border-radius:4px;background:#fff;font-size:12px;color:#1f2b40}
+.bar input[type=text]{padding:3px 8px;border:1px solid #d5d9e8;border-radius:4px;background:#fff;font-size:12px;color:#1f2b40}
+.bar .show{padding:4px 14px;border:1px solid #2e7af8;border-radius:4px;background:#2e7af8;cursor:pointer;font-size:12px;color:#fff;font-weight:700}
+.bar .show:hover{background:#60a5fa}
+.tablewrap{overflow-x:auto;background:#fff;border:1px solid #e0e0e0;border-radius:6px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+thead tr.g1 th{background:#2e7af8;color:#fff;font-size:11px;padding:5px 8px;border:1px solid #4a8ef9;text-align:center;font-weight:700}
+thead tr.g2 th{background:#2e7af8;color:#fff;font-size:11px;padding:3px 8px;border:1px solid #4a8ef9;text-align:center;font-weight:600}
+th.left{text-align:left}
+tbody td{padding:3px 8px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+tbody td.left{text-align:left}
+tbody td.team{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+tbody td.lg{color:#64748b;font-size:11px;max-width:150px;overflow:hidden;text-overflow:ellipsis;text-align:left}
+tbody tr:nth-child(even){background:#f8f9fc}
+tbody tr:hover{background:#e8eef7}
+.flat{color:#1f2b40}
+.ln{color:#94a3b8;font-weight:400}
+.blk{display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;font-weight:700}
+.blk.up{background:#dc3545;color:#fff}
+.blk.down{background:#17843f;color:#fff}
+.blk.flat{background:#e67e22;color:#fff}
+.chg{font-weight:700}
+.chg.up{color:#dc3545}
+.chg.down{color:#17843f}
+.chg.flat{color:#e67e22}
+tr.pend td{opacity:.8}
+td .pend{color:#b45309;font-weight:700;font-size:10px}
+.pager{display:flex;gap:4px;align-items:center;justify-content:center;margin:10px 0;flex-wrap:wrap}
+.pager button{min-width:26px;height:24px;padding:0 6px;border:1px solid #d5d9e8;border-radius:4px;background:#fff;cursor:pointer;font-size:11px;font-weight:700;color:#64748b}
+.pager button.cur{background:#2e7af8;color:#fff;border-color:#2e7af8}
+.pager button:disabled{opacity:.4;cursor:default}
+.pager .info{font-size:11px;color:#94a3b8;margin:0 8px}
+.empty{padding:30px;text-align:center;color:#94a3b8}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="javascript:history.back()">← LineupValue</a>
+  </div>
+  <div class="bar">
+    <label>League:</label>
+    <select id="f-league"><option value="">All leagues</option></select>
+    <input type="text" id="f-team" placeholder="Search team…" size="14">
+    <label>Venue:</label>
+    <select id="f-venue">
+      <option value="">Home + Away</option>
+      <option value="home">Home</option>
+      <option value="away">Away</option>
+    </select>
+    <button class="show" onclick="PAGE=1;load()">View</button>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr class="g1">
+          <th rowspan="2" class="left">Date</th>
+          <th rowspan="2" class="left">Home</th>
+          <th rowspan="2" class="left">Away</th>
+          <th rowspan="2" class="left">League</th>
+          <th colspan="3">Opening</th>
+          <th colspan="3">Closing</th>
+          <th colspan="3">Change %</th>
+          <th colspan="2">Margin</th>
+        </tr>
+        <tr class="g2">
+          <th>Home</th><th>Draw</th><th>Away</th>
+          <th>Home</th><th>Draw</th><th>Away</th>
+          <th>Home</th><th>Draw</th><th>Away</th>
+          <th>Opening</th><th>Closing</th>
+        </tr>
+      </thead>
+      <tbody id="rows"><tr><td colspan="15" class="empty">loading…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="pager" id="pager"></div>
+</div>
+<script>
+let TAB='finished', PAGE=1, PAGES=1;
+function qs(){
+  const p=new URLSearchParams({tab:TAB,page:PAGE,quick:'all'});
+  const v=document.getElementById('f-venue').value;
+  if(v)p.set('venue',v);
+  const lg=document.getElementById('f-league').value;
+  if(lg)p.set('competition',lg);
+  const team=document.getElementById('f-team').value.trim();
+  if(team)p.set('team',team);
+  return p.toString();
+}
+function fmtD(s){if(!s)return '—';const d=new Date(s.endsWith('Z')?s:s+'Z');
+  const p=n=>String(n).padStart(2,'0');
+  return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
+function f2(x){return x==null?'':(+x).toFixed(2);}
+function dirCls(o){if(!o||o.opening_odds==null||o.closing_odds==null)return null;
+  if(o.closing_odds>o.opening_odds)return 'up';
+  if(o.closing_odds<o.opening_odds)return 'down';
+  return 'flat';}
+function pct(o){if(!o||o.opening_odds==null||o.closing_odds==null)return null;
+  return Math.round((o.opening_odds/o.closing_odds*100-100)*100)/100;}
+function openHTML(o){if(!o||o.opening_odds==null)return '—';
+  return `<span class="flat">${f2(o.opening_odds)}</span>`;}
+function closeHTML(o){if(!o)return '—';
+  const cls=dirCls(o);
+  const cl=o.closing_odds!=null?f2(o.closing_odds):(o.current_prematch_odds!=null?f2(o.current_prematch_odds):null);
+  const pend=o.closing_odds==null?'<span class="pend"> ⟳</span>':'';
+  const v=cl!=null?(cls?`<span class="blk ${cls}">${cl}</span>`:`<span class="flat">${cl}</span>`):'—';
+  return v+pend;}
+function margin(o1,o2,o3){
+  const vals=[o1,o2,o3].map(x=>{
+    if(!x)return null;
+    if(x.closing_odds!=null)return x.closing_odds;
+    if(x.current_prematch_odds!=null)return x.current_prematch_odds;
+    return null;});
+  if(vals.some(v=>v==null||!v))return null;
+  return Math.round(((1/vals[0])+(1/vals[1])+(1/vals[2])-1)*10000)/100;}
+function marginO(o1,o2,o3){
+  const vals=[o1,o2,o3].map(x=>(x&&x.opening_odds!=null)?x.opening_odds:null);
+  if(vals.some(v=>v==null||!v))return null;
+  return Math.round(((1/vals[0])+(1/vals[1])+(1/vals[2])-1)*10000)/100;}
+function mHTML(v){return v==null?'—':`${v.toFixed(2)}%`;}
+function chgHTML(o){const p=pct(o);
+  if(p==null)return '—';
+  if(o.closing_odds===o.opening_odds)return '<span class="chg flat">0%</span>';
+  const cls=p<0?'up':'down';
+  const arr=p<0?'↑':'↓';
+  return `<span class="chg ${cls}">${arr}${Math.abs(p)}%</span>`;}
+async function load(){
+  document.getElementById('rows').innerHTML='<tr><td colspan="15" class="empty">loading…</td></tr>';
+  const d=await (await fetch('/archive/api/matches?'+qs(),{cache:'no-store'})).json();
+  PAGES=d.pages||1;window._total=d.total||0;
+  const tb=document.getElementById('rows');
+  if(!d.items.length){tb.innerHTML='<tr><td colspan="15" class="empty">Нет матчей. Измените фильтры.</td></tr>';drawPager();return;}
+  tb.innerHTML=d.items.map(it=>{
+    const m=it.match,odds=it.odds||[];
+    const hw=odds.find(o=>o.selection==='Home Win'),dr=odds.find(o=>o.selection==='Draw'),aw=odds.find(o=>o.selection==='Away Win');
+    const pend=m.match_status==='finished'&&m.closing_pending?' pend':'';
+    return `<tr class="${pend}">
+      <td class="left">${fmtD(m.kickoff_at)}</td>
+      <td class="left team" title="${m.home_team}">${m.home_team}</td>
+      <td class="left team" title="${m.away_team}">${m.away_team}</td>
+      <td class="lg">${m.country||''} - ${m.competition||''}</td>
+      <td>${openHTML(hw)}</td>
+      <td>${openHTML(dr)}</td>
+      <td>${openHTML(aw)}</td>
+      <td>${closeHTML(hw)}</td>
+      <td>${closeHTML(dr)}</td>
+      <td>${closeHTML(aw)}</td>
+      <td class="chg">${chgHTML(hw)}</td>
+      <td class="chg">${chgHTML(dr)}</td>
+      <td class="chg">${chgHTML(aw)}</td>
+      <td>${mHTML(marginO(hw,dr,aw))}</td>
+      <td>${mHTML(margin(hw,dr,aw))}</td>
+    </tr>`;}).join('');
+  drawPager();}
+function drawPager(){
+  const el=document.getElementById('pager');
+  let html='';
+  const add=(pg,label,dis,cur)=>{html+=`<button ${dis?'disabled':''} class="${cur?'cur':''}" onclick="PAGE=${pg};load()">${label}</button>`;};
+  add(PAGE-1,'←',PAGE<=1,false);
+  const start=Math.max(1,Math.min(PAGE-2,PAGES-4));
+  for(let p=start;p<start+5&&p<=PAGES;p++)add(p,p,false,p===PAGE);
+  if(PAGES>start+4)add(PAGES,'…'+PAGES,false,false);
+  add(PAGE+1,'→',PAGE>=PAGES,false);
+  html+=`<span class="info">${window._total||0} matches</span>`;
+  el.innerHTML=html;}
+(async function(){
+  const o=await (await fetch('/archive/api/options',{cache:'no-store'})).json();
+  const sel=document.getElementById('f-league');
+  (o.competitions||[]).forEach(c=>{const op=document.createElement('option');op.value=c;op.textContent=c;sel.appendChild(op);});
+  load();
+})();
+</script>
+</body>
+</html>

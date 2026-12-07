@@ -2535,6 +2535,7 @@ def render_team_view(team_id: str, embed: str = "", _travel_opp: str = "") -> HT
             <button type="button" id="btn-reverse-odds" class="header-action-btn" onclick="toggleReverseOdds()">🔄 Reverse Odds</button>
             <button type="button" id="btn-test-rotowire" class="header-action-btn" onclick="testRotowireFRAN()" >🎯 Predicted XI</button>
             <button type="button" id="btn-starting-xi" class="header-action-btn" onclick="toggleStartingXI()">🏁 Starting XI</button>
+            <button type="button" id="btn-archive" class="header-action-btn" onclick="location.href='/archive'" title="Pinnacle Closing Odds Archive">📁 Archive</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
             <button type="button" id="btn-add-lineups" class="header-action-btn" onclick="toggleSection('bulk-lineup-panel-host', this, ['comparison-table-host'])">👥 Add Lineups</button>
@@ -5046,6 +5047,30 @@ if (notFound.length > 0) {{
             }}
         }}, true);
 
+        // Downscale large images client-side before the Vision POST.
+        // Why: nginx client_max_body_size=10m — a big screenshot base64-JSON
+        // exceeds it and nginx returns an HTML 413 before FastAPI sees it.
+        // 1600px JPEG is plenty for lineup detection.
+        async function downscaleImage(dataUrl, maxDim = 1600, quality = 0.85) {{
+            try {{
+                const img = await new Promise((resolve, reject) => {{
+                    const i = new Image();
+                    i.onload = () => resolve(i);
+                    i.onerror = () => reject(new Error('image decode failed'));
+                    i.src = dataUrl;
+                }});
+                const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                if (scale >= 1 && dataUrl.startsWith('data:image/jpeg')) return dataUrl;
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                return canvas.toDataURL('image/jpeg', quality);
+            }} catch (e) {{
+                return dataUrl;  // never break the pipeline on downscale failure
+            }}
+        }}
+
         async function applyVisionLineup() {{
             const fileEl = document.getElementById('vision-lineup-image');
             const textEl = document.getElementById('bulk-lineup-text');
@@ -5055,12 +5080,14 @@ if (notFound.length > 0) {{
             if (!file) {{ if (statusEl) {{ statusEl.style.color = '#dc3545'; statusEl.textContent = 'Upload'; }} return; }}
             if (statusEl) {{ statusEl.style.color = '#667eea'; statusEl.textContent = 'Vision reading...'; }}
             try {{
-                const imageDataUrl = await new Promise((resolve, reject) => {{
+                const rawDataUrl = await new Promise((resolve, reject) => {{
                     const reader = new FileReader();
                     reader.onload = () => resolve(reader.result);
                     reader.onerror = () => reject(new Error('image read failed'));
                     reader.readAsDataURL(file);
                 }});
+                // Compress BEFORE the POST — avoids nginx 413 on big screenshots.
+                const imageDataUrl = await downscaleImage(rawDataUrl);
                 const currentMode = modeEl ? (modeEl.value || 'possible') : 'possible';
                 const res = await fetch('/lineup_ai/vision_lineup/' + encodeURIComponent(TEAM_ID), {{
                     method: 'POST',

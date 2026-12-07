@@ -1,1 +1,8 @@
+archive_sync_log
+*.bak-*
+.env
+.env.bak-*
+__pycache__/
+_round_anchors_state.json
 .session_secret
+.venv/

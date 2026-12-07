@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match Archive Detail — LineupValue</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;margin:0;background:#f5f5f5;color:#222}
+.dwrap{max-width:900px;margin:0 auto;padding:16px}
+.topbar{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:2px solid #e3e6ef;margin-bottom:14px}
+.topbar h1{font-size:17px;margin:0}
+.topbar .back{font-size:13px;color:#5865f2;text-decoration:none;font-weight:700}
+.dhead{background:#fff;border:1px solid #e3e6ef;border-radius:12px;padding:18px;margin-bottom:12px}
+.dhead .teams{font-size:22px;font-weight:900}
+.dhead .meta{color:#666;font-size:13px;margin-top:4px}
+.dhead .bookm{margin-top:8px;font-size:12px;font-weight:800;color:#1a73e8;text-transform:uppercase;letter-spacing:.6px}
+.score{font-size:18px;color:#333;font-weight:800;margin-left:10px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e3e6ef;border-radius:10px;overflow:hidden}
+th{background:#f4f6fa;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#666;padding:8px 10px;border-bottom:1px solid #e3e6ef}
+td{padding:7px 10px;border-bottom:1px solid #f0f2f7;font-size:13px}
+tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums}
+.pos{color:#1b7a34;font-weight:700}
+.neg{color:#c0392b;font-weight:700}
+h3.sect{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:#555;margin:16px 0 8px}
+.snaps{background:#fff;border:1px solid #e3e6ef;border-radius:10px;padding:10px 14px;font-size:12px;color:#555}
+.snaps div{padding:3px 0;border-bottom:1px dashed #eef0f5}
+.snaps div:last-child{border-bottom:0}
+.pending{background:#fff2e0;color:#a3620a;font-weight:800;font-size:12px;padding:4px 10px;border-radius:8px;display:inline-block}
+</style>
+</head>
+<body>
+<div class="dwrap">
+  <div class="topbar">
+    <a class="back" href="/archive">← Archive</a>
+    <h1>Match history</h1>
+  </div>
+  <div id="content">loading…</div>
+</div>
+<script>
+const ID=location.pathname.split('/').pop();
+function f3(x){return x==null?'—':(+x).toFixed(2);}
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function fmtT(s){if(!s)return '—';return s.replace('T',' ').slice(0,19)+' UTC';}
+function fmtKO(s){if(!s)return '—';const d=new Date(s.endsWith('Z')?s:s+'Z');
+  return d.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}
+(async function(){
+  const m=await (await fetch('/archive/api/match/'+ID,{cache:'no-store'})).json();
+  if(m.error){document.getElementById('content').textContent=m.error;return;}
+  const pend=m.match_status==='finished'&&m.closing_pending?
+    '<div class="pending">Closing Odds pending</div>':'';
+  const score=(m.home_score!=null&&m.away_score!=null)?`<span class="score">${m.home_score}:${m.away_score}</span>`:'';
+  let rows=m.odds.map(o=>{
+    let mv='—';
+    if(o.pct_change!=null){
+      const cls=o.pct_change>0?'up':(o.pct_change<0?'neg':'');
+      mv=`<span class="${cls}">${o.abs_change>0?'+':''}${f3(o.abs_change)} (${o.pct_change>0?'+':''}${o.pct_change}%)</span>`;}
+    return `<tr><td>${esc(o.market_name)}${o.handicap_or_total!=null?' '+o.handicap_or_total:''}</td>`+
+      `<td>${esc(o.selection)}</td>`+
+      `<td class="num">${f3(o.opening_odds)}</td>`+
+      `<td class="num">${f3(o.current_prematch_odds)}</td>`+
+      `<td class="num">${f3(o.closing_odds)}</td>`+
+      `<td class="num">${mv}</td>`+
+      `<td>${fmtT(o.closing_timestamp)}</td></tr>`;}).join('');
+  const snaps=(m.snapshots||[]).slice().sort((a,b)=>(b.captured_at||'').localeCompare(a.captured_at||''))
+    .map(s=>`<div>${fmtT(s.captured_at)} — ${esc(s.market_name)}${s.handicap_or_total!=null?' '+s.handicap_or_total:''} ${esc(s.selection)}: <b>${f3(s.odds)}</b> (${s.minutes_before_kickoff} min before kickoff)</div>`).join('');
+  document.getElementById('content').innerHTML=`
+    <div class="dhead">
+      <div class="teams">${esc(m.home_team)} — ${esc(m.away_team)}${score}</div>
+      <div class="meta">${esc(m.competition)} | ${esc(m.country)} | ${fmtKO(m.kickoff_at)} (UTC+1)</div>
+      <div class="bookm">Bookmaker: Pinnacle</div>
+      ${pend}
+    </div>
+    <h3 class="sect">Markets</h3>
+    <table><tr><th>Market</th><th>Selection</th><th>Opening</th><th>Prematch</th><th>Closing</th><th>Δ</th><th>Closing time</th></tr>
+    ${rows||'<tr><td colspan="7">No odds recorded yet.</td></tr>'}</table>
+    <h3 class="sect">Captured odds history</h3>
+    <div class="snaps">${snaps||'No intermediate snapshots available (source provides only Opening/Closing). Source: steamwatch.io'}</div>
+    <p style="font-size:11px;color:#999">Source: steamwatch.io — Pinnacle prematch lines. Δ = (Closing/Opening − 1) × 100%.</p>`;
+})();
+</script>
+</body>
+</html>

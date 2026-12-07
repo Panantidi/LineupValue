@@ -82,11 +82,11 @@ from typing import List
 _LOAD_BY_REST_HOURS = [
     (24,  100),  # <24h -> 100
     (48,  90),   # 24-47h -> 90
-    (72,  70),   # 48-71h -> 70
-    (96,  40),   # 72-95h -> 40
-    (120, 20),   # 96-119h -> 20
+    (72,  75),   # 48-71h -> 75
+    (96,  55),   # 72-95h -> 55
+    (120, 35),   # 96-119h -> 35
 ]
-_DEFAULT_LOAD = 0  # 120+ hours
+_DEFAULT_LOAD = 15  # 120+ hours (v9: no longer free — 5+ days still costs)
 
 # Maximum travel penalty applied on top of FC base.
 # Caps total logistics bonus so a chain of A->A transitions
@@ -122,17 +122,17 @@ def _hours_to_load_points(hours: float) -> int:
 def _status_for(fc: float) -> str:
     """Classify FC value into status bucket.
 
-    New thresholds (Jul 29 2026, user spec):
-      0-30   -> LOW
-      31-55  -> NORMAL
-      56-80  -> HIGH
-      81-100 -> EXTREME
+    v9 thresholds (Oct 2026, user spec — stronger difficulty):
+      0-20   -> LOW
+      21-45  -> NORMAL
+      46-75  -> HIGH
+      76-100 -> EXTREME
     """
-    if fc <= 30:
+    if fc <= 20:
         return "LOW"
-    if fc <= 55:
+    if fc <= 45:
         return "NORMAL"
-    if fc <= 80:
+    if fc <= 75:
         return "HIGH"
     return "EXTREME"
 
@@ -333,17 +333,17 @@ def _next_14_days_penalty(count: int) -> int:
 def _rotation_risk(fc: float) -> str:
     """Return text risk level for FC value.
 
-    Jul 30 2026 (user spec):
-      0-30   -> Low
-      31-55  -> Medium
-      56-80  -> High
-      81-100 -> Very High
+    v9 (Oct 2026, user spec — aligned with _status_for):
+      0-20   -> Low
+      21-45  -> Medium
+      46-75  -> High
+      76-100 -> Very High
     """
-    if fc <= 30:
+    if fc <= 20:
         return "Low"
-    if fc <= 55:
+    if fc <= 45:
         return "Medium"
-    if fc <= 80:
+    if fc <= 75:
         return "High"
     return "Very High"
 
@@ -543,17 +543,17 @@ def risk_label(fc: int) -> str:
     """Return just the level (Low/Medium/High/Very High).
 
     Frontend prepends "Rotation Risk — " automatically.
-    New thresholds (Jul 29 2026, user spec):
-      0-30   -> Low
-      31-55  -> Medium
-      56-80  -> High
-      81-100 -> Very High
+    v9 thresholds (Oct 2026, user spec — aligned with _status_for):
+      0-20   -> Low
+      21-45  -> Medium
+      46-75  -> High
+      76-100 -> Very High
     """
-    if fc <= 30:
+    if fc <= 20:
         return "Low"
-    if fc <= 55:
+    if fc <= 45:
         return "Medium"
-    if fc <= 80:
+    if fc <= 75:
         return "High"
     return "Very High"
 

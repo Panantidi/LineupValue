@@ -1770,6 +1770,31 @@ from fastapi.responses import JSONResponse
 import sys
 sys.path.insert(0, "/home/openclaw/FormAlert")
 from lineup_team_view import render_team_view
+import lineupnews as _lfn_mod
+_lfn_mod.register_routes(app)
+import archive_routes as _arch_mod
+_arch_mod.register_archive_routes(app)
+
+def _lfn_inject(html: str, block: str) -> str:
+    """Insert the news block inside the main column, right after the
+    coach-stadium-bar element (i.e. below the table section)."""
+    i = html.find('id="coach-stadium-bar"')
+    if i != -1:
+        j = html.rfind("<div", 0, i)
+        depth = 0
+        for m in re.finditer(r"<div\b|</div>", html[j:]):
+            depth += 1 if m.group(0) == "<div" else -1
+            if depth == 0:
+                k = j + m.end()
+                return html[:k] + block + html[k:]
+    marker = "<!-- Builder Lineup: pitch"
+    if marker in html:
+        return html.replace(marker, block + "\n" + marker, 1)
+    if "</body>" in html:
+        return html.replace("</body>", block + "\n</body>", 1)
+    return html
+
+
 from lineup_data_complete import load_complete_hierarchy
 
 
@@ -5539,16 +5564,34 @@ async def lineup_vision_lineup(team_id: str, payload: dict = Body(default_factor
 
 
 @app.get("/team/{team_id}")
-async def team_get_alias(team_id: str, embed: str = ""):
+async def team_get_alias(team_id: str, embed: str = "", request: Request = None):
     try:
         prepare_team_data_version(team_id)
     except Exception:
         pass
-    return render_team_view(team_id, embed)
+    resp = render_team_view(team_id, embed)
+    try:
+        import lineupnews as _lfn
+        _acct0 = _lfn.account_for(request)
+        block = _lfn.news_block_html(team_id, _acct0 or "anon", mode="team")
+        html = _lfn_inject(resp.body.decode("utf-8"), block)
+        from fastapi.responses import HTMLResponse as _HR
+        resp = _HR(html, status_code=resp.status_code)
+        try:
+            resp.set_cookie("lfn_uid", _acct0, max_age=31536000,
+                            path="/", samesite="lax")
+        except Exception:
+            pass
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
+    except Exception as _e:
+        import logging
+        logging.getLogger("uvicorn.error").error("LFN inject failed: %r" % _e)
+    return resp
 
 
 @app.get("/lineup_ai/{team_id}")
-async def lineup_team(team_id: str, embed: str = "", travel_opp: str = ""):
+async def lineup_team(team_id: str, embed: str = "", travel_opp: str = "", request: Request = None):
     try:
         prepare_team_data_version(team_id)
     except Exception:
@@ -5559,6 +5602,24 @@ async def lineup_team(team_id: str, embed: str = "", travel_opp: str = ""):
     resp = render_team_view(team_id, embed, _travel_opp=travel_opp)
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     resp.headers["Pragma"] = "no-cache"
+    try:
+        import lineupnews as _lfn
+        mode = "match" if embed else "team"
+        _acct0 = _lfn.account_for(request)
+        block = _lfn.news_block_html(team_id, _acct0 or "anon", mode=mode)
+        html = _lfn_inject(resp.body.decode("utf-8"), block)
+        from fastapi.responses import HTMLResponse as _HR
+        resp = _HR(html, status_code=resp.status_code)
+        try:
+            resp.set_cookie("lfn_uid", _acct0, max_age=31536000,
+                            path="/", samesite="lax")
+        except Exception:
+            pass
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
+    except Exception as _e:
+        import logging
+        logging.getLogger("uvicorn.error").error("LFN inject failed: %r" % _e)
     return resp
 
 
