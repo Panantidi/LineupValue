@@ -2535,11 +2535,11 @@ def render_team_view(team_id: str, embed: str = "", _travel_opp: str = "") -> HT
             <button type="button" id="btn-reverse-odds" class="header-action-btn" onclick="toggleReverseOdds()">🔄 Reverse Odds</button>
             <button type="button" id="btn-test-rotowire" class="header-action-btn" onclick="testRotowireFRAN()" >🎯 Predicted XI</button>
             <button type="button" id="btn-starting-xi" class="header-action-btn" onclick="toggleStartingXI()">🏁 Starting XI</button>
-            <button type="button" id="btn-archive" class="header-action-btn" onclick="location.href='/archive'" title="Pinnacle Closing Odds Archive">📁 Archive</button>
             <button type="button" id="btn-upcoming" class="header-action-btn" onclick="location.href='/upcoming'">📅 Upcoming Matches</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
             <button type="button" id="btn-add-lineups" class="header-action-btn" onclick="toggleSection('bulk-lineup-panel-host', this, ['comparison-table-host'])">👥 Add Lineups</button>
+            <button type="button" id="btn-archive" class="header-action-btn" onclick="location.href='/archive'" title="Pinnacle Closing Odds Archive">📁 Archive</button>
             <button type="button" id="btn-builder" class="header-action-btn" onclick="toggleSection('builder-lineup-host', this, null, ['tweets-sidebar', 'saved-matches-panel'])">🧩 Build Lineup</button>
             <button type="button" class="header-action-btn" onclick="exportScreenshot()" id="btn-export">📸 Screenshot</button>
         </div>
