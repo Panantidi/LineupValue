@@ -1045,14 +1045,13 @@ body {
          the same instruction.
     -->
     
-<div id="sw-odds-block" style="background:#fff;border:1px solid #e0e0e0;border-radius:6px;margin:8px 16px;padding:8px 12px;font-size:12px;">
-  <div id="sw-odds-body" style="margin-top:6px;color:#64748b;">loading…</div>
-  <div id="sw-odds-chart" style="display:none;margin-top:6px;"></div>
+
 </div>
 <div class="compare-header-left">
         <button id="match-btn-faq" class="header-action-btn" onclick="toggleFaq()">❓ FAQ</button>
         <button id="btn-collapse-details" class="header-action-btn" type="button" onclick="toggleCollapseDetails()" title="Show MV, Squad Role and Impact Score columns">🔼 Expand Details</button>
         <button id="btn-reverse-odds" class="header-action-btn" type="button" onclick="openReverseOddsInFrames()">🔄 Reverse Odds</button>
+        <button id="btn-odds" class="header-action-btn" type="button" style="display:none">💹 Odds</button>
         <button id="btn-archive" class="header-action-btn" type="button" onclick="location.href='/archive'" title="Pinnacle Closing Odds Archive">📁 Archive</button>
         <button id="btn-upcoming" class="header-action-btn" type="button" onclick="location.href='/upcoming'">📅 Upcoming Matches</button>
         <!-- Aug 23 2026 — Match-mode no longer needs its own Predicted XI
@@ -1061,6 +1060,9 @@ body {
              keeps its button (ltv.py:btn-predicted-11). -->
     </div>
     <span id="match-id" data-mid="{{mid}}" style="display:none"></span>
+<div id="sw-odds-block" style="display:none;background:#fff;border:1px solid #e0e0e0;border-radius:6px;margin:8px 16px;padding:8px 12px;font-size:12px;">
+  <div id="sw-odds-body" style="margin-top:6px;color:#64748b;">loading…</div>
+  <div id="sw-odds-chart" style="display:none;margin-top:6px;"></div>
 <!-- Aug 30 2026 — page-wide dim for Match-mode Reverse Odds: covers the
      header, gaps and margins with the same rgba(0,0,0,0.55) as the
      in-frame dims; the two iframes stay above it (z-index 10 vs 5), so
@@ -3305,6 +3307,8 @@ document.addEventListener('click', function(ev) {
 
       body.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap">'
         +swCell('1',o['Home Win'],mid)+swCell('X',o['Draw'],mid)+swCell('2',o['Away Win'],mid)+'</div>'
+      var btn=document.getElementById('btn-odds');
+      if(btn)btn.style.display='';
       document.querySelectorAll('.sw-cu[data-mid]').forEach(function(el){
         el.addEventListener('click',function(){swToggle(el.dataset.mid,el.dataset.sel);});});
     }catch(e){body.innerHTML='SteamWatch odds temporarily unavailable — last saved values will show when the connection returns.'}
@@ -3360,6 +3364,12 @@ document.addEventListener('click', function(ev) {
     svg.addEventListener('touchmove',function(e){move(e);e.preventDefault();},{passive:false});
     svg.addEventListener('mouseleave',function(){cur.setAttribute('opacity','0');dt.setAttribute('opacity','0');});
   }
+  function toggleOddsBlock(){
+    var b=document.getElementById('sw-odds-block');
+    b.style.display=(b.style.display==='none')?'block':'none';
+  }
+  var bbtn=document.getElementById('btn-odds');
+  if(bbtn)bbtn.addEventListener('click',toggleOddsBlock);
   swLoad();
 })();
 </script>
