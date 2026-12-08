@@ -3279,7 +3279,7 @@ document.addEventListener('click', function(ev) {
     var cu=o&&o.current_odds!=null?swF2(o.current_odds):null;
     var ch=swChg(o),chh='';
     if(ch!=null){if(o.current_odds===o.opening_odds)chh='<span style="color:#e67e22;font-weight:700">0%</span>';
-      else chh='<span style="color:'+(ch<0?'#dc3545':'#17843f')+';font-weight:700">'+(ch<0?'↑':'↓')+Math.abs(ch)+'%</span>';}
+      else chh='<span style="color:'+(ch>0?'#dc3545':'#17843f')+';font-weight:700">'+(ch>0?'↑':'↓')+Math.abs(ch)+'%</span>';}
     var click=mid&&cu?' sw-cu':'';
     return '<div style="border:1px solid #e0e0e0;border-radius:6px;padding:4px 10px;background:#f8f9fc;text-align:center;min-width:96px;">'
       +'<div style="font-size:10px;color:#64748b;font-weight:700">'+sel+'</div>'
