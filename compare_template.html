@@ -1050,7 +1050,7 @@ body {
         <button id="btn-reverse-odds" class="header-action-btn" type="button" onclick="openReverseOddsInFrames()">🔄 Reverse Odds</button>
         <button id="btn-upcoming" class="header-action-btn" type="button" onclick="location.href='/upcoming'">📅 Upcoming Matches</button>
         <span id="match-id" data-mid="{{mid}}" style="display:none"></span>
-        <div id="sw-odds-block" style="display:none;background:#fff;border:1px solid #e0e0e0;border-radius:6px;padding:10px 14px;font-size:12px;position:fixed;left:50vw;transform:translateX(-50%);top:80px;z-index:100;box-shadow:0 4px 14px rgba(15,22,35,.18);max-width:96vw;overflow-x:auto;">
+        <div id="sw-odds-block" style="display:none;background:#fff;border:1px solid #e0e0e0;border-radius:6px;padding:10px 14px;font-size:12px;position:fixed;left:0;top:0;z-index:100;box-shadow:0 4px 14px rgba(15,22,35,.18);max-width:96vw;overflow-x:auto;">
           <div id="sw-odds-body" style="margin-top:6px;color:#64748b;">loading…</div>
           <div id="sw-odds-chart" style="display:none;margin-top:6px;"></div>
         </div>
@@ -3357,7 +3357,18 @@ document.addEventListener('click', function(ev) {
   }
   function toggleOddsBlock(){
     var b=document.getElementById('sw-odds-block');
-    b.style.display=(b.style.display==='none')?'block':'none';
+    var show=(b.style.display==='none');
+    if(show){
+      // anchor the block to the Odds circle: horizontally centered on it,
+      // vertically right below the button
+      var r=bbtn.getBoundingClientRect();
+      b.style.left=Math.round(r.left+r.width/2)+'px';
+      b.style.top=Math.round(r.bottom+10)+'px';
+      b.style.transform='translateX(-50%)';
+      b.style.display='block';
+    } else {
+      b.style.display='none';
+    }
   }
   var bbtn=document.getElementById('match-odds-toggle');
   if(bbtn)bbtn.addEventListener('click',toggleOddsBlock);
