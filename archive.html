@@ -55,7 +55,7 @@ td .pend{color:#b45309;font-weight:700;font-size:10px}
   </div>
   <div class="bar">
     <label>League:</label>
-    <select id="f-league"><option value="">All leagues</option></select>
+    <select id="f-league"><option value="">All Leagues</option></select>
     <input type="text" id="f-team" placeholder="Search team…" size="14">
     <label>Venue:</label>
     <select id="f-venue">
@@ -171,11 +171,12 @@ function drawPager(){
   const el=document.getElementById('pager');
   let html='';
   const add=(pg,label,dis,cur)=>{html+=`<button ${dis?'disabled':''} class="${cur?'cur':''}" onclick="PAGE=${pg};load()">${label}</button>`;};
+  add(1,'«',PAGE<=1,false);
   add(PAGE-1,'←',PAGE<=1,false);
   const start=Math.max(1,Math.min(PAGE-2,PAGES-4));
   for(let p=start;p<start+5&&p<=PAGES;p++)add(p,p,false,p===PAGE);
-  if(PAGES>start+4)add(PAGES,'…'+PAGES,false,false);
   add(PAGE+1,'→',PAGE>=PAGES,false);
+  add(PAGES,'»',PAGE>=PAGES,false);
   html+=`<span class="info">${window._total||0} matches</span>`;
   el.innerHTML=html;}
 (async function(){
