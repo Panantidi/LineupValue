@@ -182,7 +182,7 @@ function renderChart(pts,sel){
  pts.forEach((p,i)=>{
    const x=X(p.t),y=Y(p.v);
    path+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
-   dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="#2e7af8"><title>${f2(p.v)} · ${fmtD(p.t)}</title></circle>`;});
+   dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.8" fill="#4ade80"><title>${f2(p.v)} · ${fmtD(p.t)}</title></circle>`;});
  const label=(pts,i,anchor)=>{const p=pts[i];
    return `<text x="${X(p.t)}" y="${anchor==='top'?12:H-4}" font-size="10" fill="#64748b" text-anchor="middle">${fmtD(p.t)}</text>`;};
  const gridY=[mn,(mn+mx)/2,mx].map(v=>
@@ -193,7 +193,7 @@ function renderChart(pts,sel){
    ${gridY}
    <line id="${gid}-cur" x1="0" y1="0" x2="0" y2="${H}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="5 4" opacity="0"/>
    <text id="${gid}-dt" x="0" y="12" font-size="10" fill="#cbd5e1" text-anchor="middle" opacity="0"></text>
-   <path d="${path}" fill="none" stroke="#4ade80" stroke-width="1.8"/>
+   <path d="${path}" fill="none" stroke="#4ade80" stroke-width="1"/>
    ${dots}
  </svg>`;
 }
