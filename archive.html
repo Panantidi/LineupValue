@@ -137,7 +137,7 @@ function chgHTML(o){const p=pct(o);
   if(p==null)return '—';
   if(o.closing_odds===o.opening_odds)return '<span class="chg flat">0%</span>';
   const cls=p<0?'up':'down';
-  const arr=p<0?'↑':'↓';
+  const arr=p<0?'▲':'▼';
   return `<span class="chg ${cls}">${arr}${Math.abs(p)}%</span>`;}
 async function load(){
   document.getElementById('rows').innerHTML='<tr><td colspan="15" class="empty">loading…</td></tr>';
