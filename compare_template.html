@@ -1038,37 +1038,25 @@ body {
 
 
 <div class="compare-header">
-    <!-- Aug 22 2026 — Max asked for a left-to-right header layout:
-         LEFT  : ❓ FAQ, 🔼 Expand Details, 🔮 Predicted XI
+    <!-- Aug 22 2026 - Max asked for a left-to-right header layout:
+         LEFT  : ❓ FAQ, 🔼 Expand Details, 🔄 Reverse Odds
          RIGHT : 👥 Add Lineups, 📸 Screenshot, 💾 Save
-         The 💎 My Favorites button is hidden in Match mode per
-         the same instruction.
+         All buttons keep emoji + text, like the Team-mode header
+         (Predicted XI / Starting XI stay in the team iframes).
     -->
-    
-
-</div>
-<div class="compare-header-left">
+    <div class="compare-header-left">
         <button id="match-btn-faq" class="header-action-btn" onclick="toggleFaq()">❓ FAQ</button>
         <button id="btn-collapse-details" class="header-action-btn" type="button" onclick="toggleCollapseDetails()" title="Show MV, Squad Role and Impact Score columns">🔼 Expand Details</button>
         <button id="btn-reverse-odds" class="header-action-btn" type="button" onclick="openReverseOddsInFrames()">🔄 Reverse Odds</button>
         <button id="btn-archive" class="header-action-btn" type="button" onclick="location.href='/archive'" title="Pinnacle Closing Odds Archive">📁 Archive</button>
         <button id="btn-upcoming" class="header-action-btn" type="button" onclick="location.href='/upcoming'">📅 Upcoming Matches</button>
-        <!-- Aug 23 2026 — Match-mode no longer needs its own Predicted XI
-             button. Each iframe already owns one (ltv.py::togglePredicted11)
-             and clicking it from here would only confuse the user. Team mode
-             keeps its button (ltv.py:btn-predicted-11). -->
+        <span id="match-id" data-mid="{{mid}}" style="display:none"></span>
+        <div id="sw-odds-block" style="display:none;background:#fff;border:1px solid #e0e0e0;border-radius:6px;margin:8px 16px;padding:8px 12px;font-size:12px;">
+          <div id="sw-odds-body" style="margin-top:6px;color:#64748b;">loading…</div>
+          <div id="sw-odds-chart" style="display:none;margin-top:6px;"></div>
+        </div>
     </div>
-    <span id="match-id" data-mid="{{mid}}" style="display:none"></span>
-<div id="sw-odds-block" style="display:none;background:#fff;border:1px solid #e0e0e0;border-radius:6px;margin:8px 16px;padding:8px 12px;font-size:12px;">
-  <div id="sw-odds-body" style="margin-top:6px;color:#64748b;">loading…</div>
-  <div id="sw-odds-chart" style="display:none;margin-top:6px;"></div>
-</div>
-<!-- Aug 30 2026 — page-wide dim for Match-mode Reverse Odds: covers the
-     header, gaps and margins with the same rgba(0,0,0,0.55) as the
-     in-frame dims; the two iframes stay above it (z-index 10 vs 5), so
-     the calculator card inside opp-frame remains bright. Any click on
-     it closes the calculator. -->
-<div id="ro-page-dim"></div>
+    <div id="ro-page-dim"></div>
     <div class="compare-header-controls">
         <button id="match-btn-add-lineups" class="header-action-btn" onclick="toggleBothFrames('bulk-lineup-panel-host', this, ['comparison-table-host'])">👥 Add Lineups</button>
         <button type="button" class="header-action-btn" onclick="exportMatchScreenshot()" id="btn-match-screenshot">📸 Screenshot</button>
