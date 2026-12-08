@@ -1052,7 +1052,7 @@ body {
         <span id="match-id" data-mid="{{mid}}" style="display:none"></span>
         <div id="sw-odds-block" style="display:none;background:#fff;border:1px solid #e0e0e0;border-radius:6px;padding:10px 14px;font-size:12px;position:fixed;left:0;top:0;z-index:100;box-shadow:0 4px 14px rgba(15,22,35,.18);max-width:96vw;overflow-x:auto;">
           <div id="sw-odds-body" style="margin-top:6px;color:#64748b;">loading…</div>
-          <div id="sw-odds-chart" style="display:none;margin-top:6px;"></div>
+          <div id="sw-odds-chart" style="display:none;margin-top:6px;width:980px;max-width:96vw;"></div>
         </div>
     </div>
     <div id="ro-page-dim"></div>
@@ -3296,7 +3296,7 @@ document.addEventListener('click', function(ev) {
       if(!d.found){body.innerHTML='No SteamWatch tracking for this match yet — saved values will appear once the odds sync covers it.';return;}
       var it=d.item,o=it.odds,mid=it.match.id;
 
-      body.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap">'
+      body.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">'
         +swCell('1',o['Home Win'],mid)+swCell('X',o['Draw'],mid)+swCell('2',o['Away Win'],mid)+'</div>'
       var btn=document.getElementById('match-odds-toggle');
       if(btn)btn.style.display='';
