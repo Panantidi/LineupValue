@@ -1051,7 +1051,6 @@ body {
         <button id="match-btn-faq" class="header-action-btn" onclick="toggleFaq()">❓ FAQ</button>
         <button id="btn-collapse-details" class="header-action-btn" type="button" onclick="toggleCollapseDetails()" title="Show MV, Squad Role and Impact Score columns">🔼 Expand Details</button>
         <button id="btn-reverse-odds" class="header-action-btn" type="button" onclick="openReverseOddsInFrames()">🔄 Reverse Odds</button>
-        <button id="btn-odds" class="header-action-btn" type="button" style="display:none">💹 Odds</button>
         <button id="btn-archive" class="header-action-btn" type="button" onclick="location.href='/archive'" title="Pinnacle Closing Odds Archive">📁 Archive</button>
         <button id="btn-upcoming" class="header-action-btn" type="button" onclick="location.href='/upcoming'">📅 Upcoming Matches</button>
         <!-- Aug 23 2026 — Match-mode no longer needs its own Predicted XI
@@ -1103,6 +1102,9 @@ body {
          (NOT inside any header — see CSS for absolute positioning). Lazy-loads
          Flashscore /matches/h2h + /teams/results on first click. -->
     <button id="match-h2h-toggle" class="match-h2h-btn" type="button" title="H2H + Last Matches" aria-label="H2H + Last Matches">🆚</button>
+    <!-- Odds circle below VS: same compact circle style, shown only when
+         the match has SteamWatch odds. Toggles the odds block. -->
+    <button id="match-odds-toggle" class="match-h2h-btn" type="button" title="Match Odds" aria-label="Match Odds" style="display:none;top:60px;">💹</button>
     <!-- H2H popup: 600x720px (wider than 250 for readability), hidden by default.
          Filled lazily via fetchH2H(). -->
     <div id="match-h2h-popup" class="match-h2h-popup" style="display:none;">
@@ -3307,7 +3309,7 @@ document.addEventListener('click', function(ev) {
 
       body.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap">'
         +swCell('1',o['Home Win'],mid)+swCell('X',o['Draw'],mid)+swCell('2',o['Away Win'],mid)+'</div>'
-      var btn=document.getElementById('btn-odds');
+      var btn=document.getElementById('match-odds-toggle');
       if(btn)btn.style.display='';
       document.querySelectorAll('.sw-cu[data-mid]').forEach(function(el){
         el.addEventListener('click',function(){swToggle(el.dataset.mid,el.dataset.sel);});});
@@ -3368,7 +3370,7 @@ document.addEventListener('click', function(ev) {
     var b=document.getElementById('sw-odds-block');
     b.style.display=(b.style.display==='none')?'block':'none';
   }
-  var bbtn=document.getElementById('btn-odds');
+  var bbtn=document.getElementById('match-odds-toggle');
   if(bbtn)bbtn.addEventListener('click',toggleOddsBlock);
   swLoad();
 })();
