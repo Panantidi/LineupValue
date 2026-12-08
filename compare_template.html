@@ -3284,8 +3284,7 @@ document.addEventListener('click', function(ev) {
     return '<div style="border:1px solid #e0e0e0;border-radius:6px;padding:4px 10px;background:#f8f9fc;text-align:center;min-width:96px;">'
       +'<div style="font-size:10px;color:#64748b;font-weight:700">'+sel+'</div>'
       +'<div style="display:flex;gap:10px;justify-content:center;align-items:baseline;margin-top:2px">'
-      +'<span style="color:#64748b" title="Opening">'+swF2(o&&o.opening_odds)+'</span>'
-      +'<span class="sw-cu'+(cu&&mid?'':' sw-nod')+'" data-mid="'+(mid||'')+'" data-sel="'+sel+'" style="font-size:14px;font-weight:800;'+(cu&&mid?'cursor:pointer;padding:1px 6px;border-radius:4px;':'color:#94a3b8;')+'">'+(cu||'—')+'</span>'
+      +'<span class="sw-cu'+(cu&&mid?'':' sw-nod')+'" data-mid="'+(mid||'')+'" data-sel="'+sel+'" title="Opening: '+(o&&o.opening_odds!=null?swF2(o.opening_odds):'—')+'" style="font-size:14px;font-weight:800;'+(cu&&mid?'cursor:pointer;padding:1px 6px;border-radius:4px;':'color:#94a3b8;')+'">'+(cu||'—')+'</span>'
       +'</div><div>'+chh+'</div></div>';}
   function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');}
   async function swLoad(){
@@ -3297,7 +3296,7 @@ document.addEventListener('click', function(ev) {
       var it=d.item,o=it.odds,mid=it.match.id;
 
       body.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">'
-        +swCell('1',o['Home Win'],mid)+swCell('X',o['Draw'],mid)+swCell('2',o['Away Win'],mid)+'</div>'
+        +swCell('Home',o['Home Win'],mid)+swCell('Draw',o['Draw'],mid)+swCell('Away',o['Away Win'],mid)+'</div>'
       var btn=document.getElementById('match-odds-toggle');
       if(btn)btn.style.display='';
       document.querySelectorAll('.sw-cu[data-mid]').forEach(function(el){
