@@ -3304,6 +3304,11 @@ document.addEventListener('click', function(ev) {
     }catch(e){body.innerHTML='SteamWatch odds temporarily unavailable — last saved values will show when the connection returns.'}
   }
   async function swToggle(mid,sel){
+    // Dec 8 2026 fix: cell labels are 'Home'/'Draw'/'Away' (commit 223897a),
+    // but the history filter below still keys on '1'/'X'/'2'. Without this
+    // normalization every outcome fell through to away_odds — one chart for
+    // all three cells.
+    sel=(sel==='Home')?'1':(sel==='Draw')?'X':sel;
     var box=document.getElementById('sw-odds-chart');
     if(SW_OPEN&&SW_OPEN.mid===mid&&SW_OPEN.sel===sel){box.style.display='none';SW_OPEN=null;return;}
     SW_OPEN={mid:mid,sel:sel};
