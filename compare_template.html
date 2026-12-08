@@ -3327,7 +3327,12 @@ document.addEventListener('click', function(ev) {
     function draw(){
       var vis=zoom?pts.filter(function(p){var mt=+new Date(p.t);return mt>=zoom.t0&&mt<=zoom.t1;}):pts;
       if(vis.length<2){zoom=null;vis=pts;}
-      var vals=vis.map(function(p){return p.v;});
+      // Dec 8 2026: readability — dots/line only where the value actually
+      // changes (consecutive equal readings collapse into one flat
+      // segment); first and last points always kept so the line still
+      // spans the whole window.
+      var drawn=vis.filter(function(p,i){return i===0||i===vis.length-1||p.v!==vis[i-1].v;});
+      var vals=drawn.map(function(p){return p.v;});
       var mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);
       if(mx-mn<0.05){var c=(mx+mn)/2;mn=c-0.05;mx=c+0.05;}
       var pad=(mx-mn)*0.08;mn-=pad;mx+=pad;
@@ -3337,7 +3342,7 @@ document.addEventListener('click', function(ev) {
       var Y=function(v){return H-P-(v-mn)/(mx-mn)*(H-2*P);};
       var tFromX=function(xv){return +t0+(xv-P)/(W-2*P)*span;};
       var path='',dots='';
-      vis.forEach(function(p,i){var x=X(p.t),y=Y(p.v);
+      drawn.forEach(function(p,i){var x=X(p.t),y=Y(p.v);
         path+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
         dots+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="2.8" fill="#4ade80"><title>'+swF2(p.v)+' · '+swFmt(p.t)+'</title></circle>';});
       var grid=[mn,(mn+mx)/2,mx].map(function(v){return '<line x1="'+P+'" y1="'+Y(v)+'" x2="'+(W-P)+'" y2="'+Y(v)+'" stroke="#233248"/><text x="4" y="'+(Y(v)+3)+'" font-size="10" fill="#8ea0b8">'+v.toFixed(2)+'</text>';}).join('');
