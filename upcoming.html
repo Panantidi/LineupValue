@@ -165,61 +165,92 @@ async function toggleChart(mid,sel){
    .map(p=>({t:p.timestamp,v:sel==='1'?p.home_odds:sel==='X'?p.draw_odds:p.away_odds}))
    .sort((a,b)=>a.t<b.t?-1:1);
  if(!pts.length){box.innerHTML='<div class="loading">No confirmed odds history for this outcome yet from SteamWatch. Current saved odds are shown above.</div>';return;}
- box.innerHTML=renderChart(pts,sel);
- attachSlider(box,pts,box.querySelector('svg'));
+ renderChart(box,pts,sel);
 }
-function renderChart(pts,sel){
- const W=1000,H=170,P=38;
- const vals=pts.map(p=>p.v);
- let mn=Math.min(...vals),mx=Math.max(...vals);
- if(mx-mn<0.05){const c=(mx+mn)/2;mn=c-0.05;mx=c+0.05;}
- const pad=(mx-mn)*0.08;mn-=pad;mx+=pad;
- const t0=new Date(pts[0].t),t1=new Date(pts[pts.length-1].t);
- const span=Math.max(1,t1-t0);
- const X=t=>P+(new Date(t)-t0)/span*(W-2*P);
- const Y=v=>H-P-(v-mn)/(mx-mn)*(H-2*P);
- let path='',dots='';
- pts.forEach((p,i)=>{
+// Dec 9 2026 — rendering ported from Match-mode "Match Odds" chart
+// (compare_template.html): identical draw pipeline — flat-segment collapse,
+// drag-to-zoom with "⟲ Show full range"/dblclick reset, dark grid colors,
+// crosshair cursor. Cursor line/tooltip use id-based selectors (the old
+// querySelector('line'/'text') grabbed grid elements — the crosshair never
+// rendered and the hover text hijacked a Y-axis label).
+function renderChart(box,pts,sel){
+ const W=1000,H=160,P=38;
+ let zoom=null,dragCtl=null;
+ function draw(){
+  let vis=zoom?pts.filter(p=>{const mt=+new Date(p.t);return mt>=zoom.t0&&mt<=zoom.t1;}):pts;
+  if(vis.length<2){zoom=null;vis=pts;}
+  // dots/line only where the value actually changes (consecutive equal
+  // readings collapse into one flat segment); first and last points kept
+  // so the line still spans the whole window.
+  const drawn=vis.filter((p,i)=>i===0||i===vis.length-1||p.v!==vis[i-1].v);
+  const vals=drawn.map(p=>p.v);
+  let mn=Math.min(...vals),mx=Math.max(...vals);
+  if(mx-mn<0.05){const c=(mx+mn)/2;mn=c-0.05;mx=c+0.05;}
+  const pad=(mx-mn)*0.08;mn-=pad;mx+=pad;
+  const t0=new Date(vis[0].t),t1=new Date(vis[vis.length-1].t);
+  const span=Math.max(1,t1-t0);
+  const X=t=>P+(new Date(t)-t0)/span*(W-2*P);
+  const Y=v=>H-P-(v-mn)/(mx-mn)*(H-2*P);
+  const tFromX=xv=>+t0+(xv-P)/(W-2*P)*span;
+  let path='',dots='';
+  drawn.forEach((p,i)=>{
    const x=X(p.t),y=Y(p.v);
    path+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
-   dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.8" fill="#4ade80"><title>${f2(p.v)} · ${fmtD(p.t)}</title></circle>`;});
- const label=(pts,i,anchor)=>{const p=pts[i];
-   return `<text x="${X(p.t)}" y="${anchor==='top'?12:H-4}" font-size="10" fill="#64748b" text-anchor="middle">${fmtD(p.t)}</text>`;};
- const gridY=[mn,(mn+mx)/2,mx].map(v=>
-   `<line x1="${P}" y1="${Y(v)}" x2="${W-P}" y2="${Y(v)}" stroke="#e8eef7"/><text x="4" y="${Y(v)+3}" font-size="10" fill="#94a3b8">${v.toFixed(2)}</text>`);
- const lbl=sel==='1'?'Home (1)':sel==='X'?'Draw (X)':'Away (2)';
- const gid='g'+Math.floor(Math.random()*1e6);
- return `<svg id="${gid}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="background:#10192b;border-radius:6px;display:block;width:100%">
-   ${gridY}
+   dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.8" fill="#4ade80"/>`;});
+  const grid=[mn,(mn+mx)/2,mx].map(v=>
+   `<line x1="${P}" y1="${Y(v)}" x2="${W-P}" y2="${Y(v)}" stroke="#233248"/><text x="4" y="${Y(v)+5}" font-size="14" fill="#8ea0b8">${v.toFixed(2)}</text>`).join('');
+  const gid='g'+Math.floor(Math.random()*1e6);
+  box.innerHTML=`<svg id="${gid}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:160px;background:#10192b;border-radius:6px;display:block;cursor:crosshair">
+   ${grid}
    <line id="${gid}-cur" x1="0" y1="0" x2="0" y2="${H}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="5 4" opacity="0"/>
    <text id="${gid}-dt" x="0" y="12" font-size="10" fill="#cbd5e1" text-anchor="middle" opacity="0"></text>
    <path d="${path}" fill="none" stroke="#4ade80" stroke-width="1"/>
    ${dots}
- </svg>`;
-}
-function attachSlider(box,pts,svg){
- const cur=svg.querySelector('line'),dt=svg.querySelector('text[id$="-dt"]');
- const t0=new Date(pts[0].t),t1=new Date(pts[pts.length-1].t);
- const span=Math.max(1,new Date(t1)-new Date(t0));
- const vb=svg.viewBox.baseVal,W=vb.width,H=vb.height,P=38;
- const X=t=>P+(new Date(t)-t0)/span*(W-2*P);
- function move(ev){
-  const rect=svg.getBoundingClientRect();
-  const w=rect.width||W;
-  const cx=((ev.touches?ev.touches[0].clientX:ev.clientX)-rect.left)/w*W;
-  let best=null,bd=1e9;
-  pts.forEach(p=>{const d=Math.abs(X(p.t)-cx);if(d<bd){bd=d;best=p;}});
-  if(!best)return;
-  const x=X(best.t);
-  cur.setAttribute('x1',x);cur.setAttribute('x2',x);cur.setAttribute('opacity','0.9');
-  dt.setAttribute('x',Math.min(Math.max(x,60),W-60));
-  dt.setAttribute('opacity','1');
-  dt.textContent=fmtD(best.t)+'  ·  '+best.v.toFixed(2);
+ </svg>`
+  +(zoom?`<div style="margin-top:4px;text-align:right"><button id="${gid}-zreset" style="font-size:11px;font-weight:700;border:1px solid #334155;background:#1b2740;color:#cbd5e1;border-radius:4px;padding:2px 8px;cursor:pointer;">⟲ Show full range</button></div>`:'');
+  const svg=box.querySelector('svg');
+  const cur=svg.querySelector('line[id$="-cur"]'),dt=svg.querySelector('text[id$="-dt"]');
+  const vx=ev=>{const rect=svg.getBoundingClientRect();const w=rect.width||W;return ((ev.touches?ev.touches[0].clientX:ev.clientX)-rect.left)/w*W;};
+  const move=ev=>{
+   const cx=vx(ev);
+   let best=null,bd=1e9;
+   vis.forEach(p=>{const d=Math.abs(X(p.t)-cx);if(d<bd){bd=d;best=p;}});
+   if(!best)return;
+   const x=X(best.t);
+   cur.setAttribute('x1',x);cur.setAttribute('x2',x);cur.setAttribute('opacity','0.9');
+   dt.setAttribute('x',Math.min(Math.max(x,60),W-60));
+   dt.setAttribute('opacity','1');
+   dt.innerHTML=fmtD(best.t)+' · <tspan font-size="14" font-weight="700">'+best.v.toFixed(2)+'</tspan>';
+  };
+  svg.addEventListener('mousemove',move);
+  svg.addEventListener('touchmove',e=>{move(e);e.preventDefault();},{passive:false});
+  svg.addEventListener('mouseleave',()=>{cur.setAttribute('opacity','0');dt.setAttribute('opacity','0');});
+  // --- drag to zoom (mouse held) ---
+  let selRect=null,dragX0=null;
+  const down=ev=>{if(ev.touches)return;dragX0=vx(ev);
+   selRect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+   selRect.setAttribute('y','0');selRect.setAttribute('height',H);
+   selRect.setAttribute('fill','rgba(102,126,234,0.15)');selRect.setAttribute('stroke','#667eea');
+   selRect.setAttribute('stroke-dasharray','4 3');selRect.setAttribute('opacity','0');
+   svg.appendChild(selRect);};
+  const dragMove=ev=>{if(dragX0==null||!selRect)return;const x1=vx(ev);
+   const a=Math.min(dragX0,x1),b=Math.max(dragX0,x1);
+   selRect.setAttribute('x',a);selRect.setAttribute('width',Math.max(0,b-a));selRect.setAttribute('opacity','1');};
+  const up=ev=>{if(dragX0==null)return;const x1=vx(ev);const a=Math.min(dragX0,x1),b=Math.max(dragX0,x1);
+   dragX0=null;if(selRect){selRect.remove();selRect=null;}
+   if(b-a>15){const nt0=tFromX(a),nt1=tFromX(b);if(nt1-nt0>500){zoom={t0:nt0,t1:nt1};draw();}}};
+  svg.addEventListener('mousedown',down);
+  svg.addEventListener('mousemove',dragMove);
+  if(dragCtl)dragCtl.abort();
+  dragCtl=new AbortController();
+  window.addEventListener('mouseup',up,{signal:dragCtl.signal});
+  svg.addEventListener('dblclick',()=>{zoom=null;draw();});
+  const rb=box.querySelector('button[id$="-zreset"]');
+  if(rb)rb.addEventListener('click',ev=>{ev.stopPropagation();zoom=null;draw();});
  }
- svg.addEventListener('mousemove',move);
- svg.addEventListener('touchmove',e=>{move(e);e.preventDefault();},{passive:false});
- svg.addEventListener('mouseleave',()=>{cur.setAttribute('opacity','0');dt.setAttribute('opacity','0');});
+ draw();
 }
+
 let _tmr=null;
 document.getElementById('f-team').addEventListener('input',e=>{
  clearTimeout(_tmr);_tmr=setTimeout(load,350);});
