@@ -18,6 +18,7 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 
 import pinnacle_archive as pa
 
@@ -188,7 +189,9 @@ def refresh_match(match_id: int, force: bool = False) -> dict:
 # ------------------------------------------------------ analysis lookup
 
 def _norm_name(s: str) -> str:
-    s = re.sub(r"[^a-z0-9 ]", " ", (s or "").lower())
+    s = unicodedata.normalize("NFD", s or "")
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = re.sub(r"[^a-z0-9 ]", " ", s.lower())
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -206,6 +209,69 @@ def _fuzzy(a: str, b: str) -> bool:
     inter = ta & tb
     return len(inter) >= max(1, min(len(ta), len(tb)) - 1) and \
         len(inter) / max(1, min(len(ta), len(tb))) >= 0.5
+
+
+# Dec 9 2026 — name mapping hardening for Next Matches -> Match mode.
+# The SteamWatch archive (and Flashscore) use different team names than
+# leagues_data.json ("Paris Saint Germain" vs "PSG", "Red Star Belgrade"
+# vs "Crvena zvezda", "Viktoria Plzeň" vs "Plzen", ...). First-fuzzy-hit
+# resolved those to WRONG teams ("Leeds United" -> Adelaide United,
+# "Coventry City"/"Hull City" -> Melbourne City, "Levski Sofia" ->
+# CSKA Sofia, "PSG" -> Paris FC). _ALIASES maps archive/FS names to the
+# canonical registry key; _EXTRA_TEAMS adds teams missing from
+# leagues_data.json entirely (ids verified via opponent-fixtures
+# traversal on the Flashscore API).
+_ALIASES = {
+    "paris saint germain": "psg",
+    "red star belgrade": "crvena zvezda",
+    "viktoria plzen": "plzen",
+    "athletic bilbao": "ath bilbao",
+    "internazionale": "inter",
+    "omonoia fc": "omonoia",
+    "omonia": "omonoia",
+    "hapoel be er sheva": "hapoel beer sheva",
+}
+_EXTRA_TEAMS = {
+    "omonoia": {"id": "GSLWiAPe", "name": "Omonoia",
+                "country": "Cyprus", "comp": "_extra"},
+    "hapoel beer sheva": {"id": "EXAD1YZP", "name": "Hapoel Beer Sheva",
+                          "country": "Israel", "comp": "_extra"},
+    "atletico madrid": {"id": "jaarqpLQ", "name": "Atletico Madrid",
+                        "country": "Spain", "comp": "_extra"},
+    "deportivo la coruna": {"id": "Q51ZzMS6", "name": "Deportivo La Coruna",
+                            "country": "Spain", "comp": "_extra"},
+}
+
+
+def _canon(s: str) -> str:
+    n = _norm_name(s)
+    return _ALIASES.get(n, n)
+
+
+def _best_fuzzy(idx: dict, name: str):
+    """Best fuzzy candidate by (overlap ratio, token-count distance).
+
+    Replaces first-fuzzy-hit iteration: the highest-overlap registry
+    entry must win, not the first one in dict order.
+    """
+    tq = _tokens(name)
+    if not tq:
+        return None
+    best, best_key = None, None
+    for k, v in idx.items():
+        tk = _tokens(k)
+        if not tk:
+            continue
+        inter = tq & tk
+        if not inter:
+            continue
+        ratio = len(inter) / min(len(tq), len(tk))
+        if ratio < 0.5:
+            continue
+        key = (ratio, -abs(len(tq) - len(tk)), -len(tk))
+        if best_key is None or key > best_key:
+            best, best_key = v, key
+    return best
 
 
 def match_by_teams(home_name: str, away_name: str,
@@ -263,6 +329,7 @@ def _leagues_index() -> dict:
                     idx.setdefault(_norm_name(t["name"]),
                                    {"id": t["id"], "name": t["name"],
                                     "country": country, "comp": comp})
+    idx.update(_EXTRA_TEAMS)
     return idx
 
 
@@ -271,12 +338,9 @@ def lv_team_ids(home_name: str, away_name: str) -> dict:
     out = {}
     for key, name in (("home", home_name), ("away", away_name)):
         n = _norm_name(name)
-        hit = idx.get(n)
+        hit = idx.get(_canon(n)) or idx.get(n)
         if not hit:
-            for k, v in idx.items():
-                if _fuzzy(k, name):
-                    hit = v
-                    break
+            hit = _best_fuzzy(idx, name)
         out[key] = {"id": hit["id"] if hit else None,
                     "name": hit["name"] if hit else name}
     return out
@@ -306,7 +370,7 @@ def lv_match_mid(team_id: str, opp_name: str, kickoff_ts: int) -> dict:
                     matches.extend(block.get("matches") or [])
         elif isinstance(raw, dict):
             matches = raw.get("matches") or []
-        opp_norm = _norm_name(opp_name)
+        opp_c = _canon(opp_name)
         ko = (datetime.datetime.utcfromtimestamp(int(kickoff_ts))
               if kickoff_ts else None)
         for mv in matches:
@@ -318,7 +382,9 @@ def lv_match_mid(team_id: str, opp_name: str, kickoff_ts: int) -> dict:
             away = mv.get("away_team") or {}
             hn = home.get("name") if isinstance(home, dict) else home
             an = away.get("name") if isinstance(away, dict) else away
-            if not (_fuzzy(hn or "", opp_name) or _fuzzy(an or "", opp_name)):
+            if not (_fuzzy(_canon(hn or ""), opp_c) or _fuzzy(hn or "", opp_name)
+                    or _fuzzy(_canon(an or ""), opp_c)
+                    or _fuzzy(an or "", opp_name)):
                 continue
             if ko:
                 fko = datetime.datetime.utcfromtimestamp(ts)
@@ -351,6 +417,10 @@ def open_match_url(match_id: int) -> dict:
         m["kickoff_at"]).replace(
         tzinfo=datetime.timezone.utc).timestamp())
     mid = lv_match_mid(ids["home"]["id"], m["away_team"], ko).get("mid")
+    if not mid:
+        # Fallback: the away team's fixtures may list the match even when
+        # the home team's feed is truncated or rate-limited.
+        mid = lv_match_mid(ids["away"]["id"], m["home_team"], ko).get("mid")
     if not mid:
         return {"ok": False, "error": "match_not_found_in_fixtures",
                 "note": "Try later — Flashscore fixtures may be rate-limited"}
