@@ -26,7 +26,7 @@ APP_DIR = _pa.APP_DIR
 def _flt(request: Request) -> dict:
     p = request.query_params
     return {
-        "tab": p.get("tab", "finished") if p.get("tab") in ("finished", "upcoming") else "finished",
+        "tab": p.get("tab", "finished") if p.get("tab") in ("finished", "upcoming", "all") else "finished",
         "date_from": p.get("date_from", "") or "",
         "date_to": p.get("date_to", "") or "",
         "country": p.get("country", "") or "",
@@ -100,12 +100,18 @@ def register_archive_routes(app):
     def _export_response(request: Request, kind: str):
         f = _flt(request)
         _apply_quick(f)
-        rows = _pa.export_rows(
-            tab=f["tab"], date_from=f["date_from"], date_to=f["date_to"],
+        # tab="all" = one-click export of the WHOLE archive (both finished
+        # and upcoming, xlsx gets one sheet per tab); other tabs keep the
+        # single-tab behaviour.
+        tabs = ["finished", "upcoming"] if f["tab"] == "all" else [f["tab"]]
+        rows_by_tab = {t: _pa.export_rows(
+            tab=t, date_from=f["date_from"], date_to=f["date_to"],
             country=f["country"], competition=f["competition"],
             team=f["team"], venue=f.get("venue", ""),
             market_type=f["market_type"],
             status=f["status"], closing_only=f["closing_only"])
+            for t in tabs}
+        rows = [r for t in tabs for r in rows_by_tab[t]]
         if kind == "csv":
             buf = io.StringIO()
             w = csv.DictWriter(buf, fieldnames=list(rows[0].keys())) if rows \
@@ -126,14 +132,30 @@ def register_archive_routes(app):
             return JSONResponse({"error": "openpyxl not installed"},
                                 status_code=500)
         wb = Workbook()
-        ws = wb.active
-        ws.title = "archive"
-        if rows:
-            ws.append(list(rows[0].keys()))
-            for r in rows:
-                ws.append([r[k] for k in rows[0].keys()])
+        fname = "pinnacle_archive.xlsx"
+        if f["tab"] == "all":
+            fname = "pinnacle_archive_all.xlsx"
+            first = True
+            for t in tabs:
+                rt = rows_by_tab[t]
+                ws = wb.active if first else wb.create_sheet(t)
+                ws.title = t
+                if rt:
+                    ws.append(list(rt[0].keys()))
+                    for r in rt:
+                        ws.append([r[k] for k in rt[0].keys()])
+                else:
+                    ws.append(["no data"])
+                first = False
         else:
-            ws.append(["no data"])
+            ws = wb.active
+            ws.title = "archive"
+            if rows:
+                ws.append(list(rows[0].keys()))
+                for r in rows:
+                    ws.append([r[k] for k in rows[0].keys()])
+            else:
+                ws.append(["no data"])
         out = io.BytesIO()
         wb.save(out)
         out.seek(0)
@@ -142,7 +164,7 @@ def register_archive_routes(app):
             media_type=("application/vnd.openxmlformats-officedocument"
                         ".spreadsheetml.sheet"),
             headers={"Content-Disposition":
-                     'attachment; filename="pinnacle_archive.xlsx"'})
+                     'attachment; filename="%s"' % fname})
 
     @app.get("/archive/api/match/{match_id}/history")
     async def archive_match_history(match_id: int):
