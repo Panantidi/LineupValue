@@ -279,6 +279,11 @@ def match_by_teams(home_name: str, away_name: str,
     """Find upcoming SteamWatch-tracked match for the analysis page."""
     import datetime
     data = upcoming_list()
+    # Match pages pass LV registry names ("PSG", "Crvena zvezda", ...) that
+    # differ from the SteamWatch archive names ("Paris Saint Germain",
+    # "Red Star Belgrade", ...) — compare canonicalized forms on BOTH
+    # sides, with the raw fuzzy match kept as fallback.
+    ch, ca = _canon(home_name), _canon(away_name)
     ko = None
     if kickoff_ts:
         ko = datetime.datetime.utcfromtimestamp(
@@ -287,8 +292,10 @@ def match_by_teams(home_name: str, away_name: str,
     best_score = -1
     for it in data["items"]:
         m = it["match"]
-        if not (_fuzzy(m["home_team"], home_name) and
-                _fuzzy(m["away_team"], away_name)):
+        mh, ma = _canon(m["home_team"]), _canon(m["away_team"])
+        ok_h = _fuzzy(mh, ch) or _fuzzy(m["home_team"], home_name)
+        ok_a = _fuzzy(ma, ca) or _fuzzy(m["away_team"], away_name)
+        if not (ok_h and ok_a):
             continue
         score = 1
         if ko:
