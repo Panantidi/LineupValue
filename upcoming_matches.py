@@ -191,7 +191,15 @@ def refresh_match(match_id: int, force: bool = False) -> dict:
 def _norm_name(s: str) -> str:
     s = unicodedata.normalize("NFD", s or "")
     s = "".join(ch for ch in s if not unicodedata.combining(ch))
-    s = re.sub(r"[^a-z0-9 ]", " ", s.lower())
+    # Dec 10 2026 (Max): glyphs WITHOUT an NFD decomposition survive the
+    # combining-strip and were blanked by the [^a-z0-9 ] filter
+    # ("Bodø/Glimt" -> "bod glimt" vs query "bodo glimt" — token mismatch).
+    # Transliterate them instead.
+    s = s.lower()
+    for a, b in (("ø", "o"), ("æ", "ae"), ("ß", "ss"), ("ł", "l"),
+                 ("đ", "d"), ("ð", "d"), ("þ", "th")):
+        s = s.replace(a, b)
+    s = re.sub(r"[^a-z0-9 ]", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -206,6 +214,14 @@ def _fuzzy(a: str, b: str) -> bool:
         return False
     if ta <= tb or tb <= ta:
         return True
+    # Dec 10 2026 (Max): two DIFFERENT multi-token club names sharing a
+    # single token ("Slavia Mozyr" vs "Slavia Praha", "AC Milan" vs
+    # "Inter Milan", "Hertha Berlin" vs "Union Berlin", "Atletico Madrid"
+    # vs "Real Madrid") must NOT fuzzy-match: when both names carry 2+
+    # real tokens and neither is a subset of the other, they are
+    # look-alikes, not the same club.
+    if len(ta) >= 2 and len(tb) >= 2:
+        return False
     inter = ta & tb
     return len(inter) >= max(1, min(len(ta), len(tb)) - 1) and \
         len(inter) / max(1, min(len(ta), len(tb))) >= 0.5
@@ -227,6 +243,7 @@ _ALIASES = {
     "viktoria plzen": "plzen",
     "athletic bilbao": "ath bilbao",
     "internazionale": "inter",
+    "inter milan": "inter",
     "omonoia fc": "omonoia",
     "omonia": "omonoia",
     "hapoel be er sheva": "hapoel beer sheva",
@@ -264,6 +281,9 @@ def _best_fuzzy(idx: dict, name: str):
             continue
         inter = tq & tk
         if not inter:
+            continue
+        # Dec 10 2026 (Max): same look-alike guard as _fuzzy
+        if len(tq) >= 2 and len(tk) >= 2 and not (tq <= tk or tk <= tq):
             continue
         ratio = len(inter) / min(len(tq), len(tk))
         if ratio < 0.5:
@@ -309,6 +329,10 @@ def match_by_teams(home_name: str, away_name: str,
                     continue
             except Exception:  # noqa: BLE001
                 pass
+        if mh == ch:
+            score += 2
+        if ma == ca:
+            score += 2
         if score > best_score:
             best, best_score = it, score
     if best:
@@ -459,15 +483,30 @@ def team_last_matches_archive(team: str, limit: int = 10) -> dict:
         "FROM matches_archive WHERE match_status='finished' "
         "ORDER BY kickoff_at DESC").fetchall()
     tc = _canon(team)
-    picked = []  # (row, is_home)
-    for m in rows:
-        is_home = _fuzzy(_canon(m["home_team"]), tc) or _fuzzy(m["home_team"], team)
-        is_away = (not is_home) and (_fuzzy(_canon(m["away_team"]), tc)
-                                     or _fuzzy(m["away_team"], team))
-        if is_home or is_away:
-            picked.append((m, is_home))
-            if len(picked) >= limit:
-                break
+
+    # Dec 10 2026 (Max): two-pass team matching. Pass 1 = exact canonical
+    # equality (aliases applied) — immune to look-alike clubs ("Inter"
+    # resolving to "Inter Club d'Escaldes" rows). Pass 2 = fuzzy fallback,
+    # used ONLY when nothing matched exactly, and only when it resolves to
+    # a SINGLE archive club; multiple fuzzy candidates mean ambiguity ->
+    # return no data instead of wrong data ("DC United" vs every *United).
+    picked = [(m, _canon(m["home_team"]) == tc)
+              for m in rows
+              if _canon(m["home_team"]) == tc or _canon(m["away_team"]) == tc]
+    if not picked:
+        cand = {}
+        for m in rows:
+            for is_home in (True, False):
+                n = m["home_team"] if is_home else m["away_team"]
+                if _canon(n) == tc or _fuzzy(_canon(n), tc) or _fuzzy(n, team):
+                    cand.setdefault(_canon(n), n)
+        if len(cand) == 1:
+            solo = next(iter(cand))
+            picked = [(m, _canon(m["home_team"]) == solo)
+                      for m in rows
+                      if _canon(m["home_team"]) == solo
+                      or _canon(m["away_team"]) == solo]
+    picked = picked[:limit]
     if not picked:
         con.close()
         return empty
