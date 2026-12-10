@@ -211,6 +211,12 @@ def register_archive_routes(app):
                                  int(q.get("kickoff_ts") or 0))
         return JSONResponse(res)
 
+    @app.get("/archive/api/team-last-matches")
+    async def archive_team_last_matches_api(request: Request):
+        q = request.query_params
+        return JSONResponse(_um.team_last_matches_archive(
+            q.get("team", ""), int(q.get("limit") or 10)))
+
     @app.get("/archive/export.csv")
     async def archive_export_csv(request: Request):
         return _export_response(request, "csv")

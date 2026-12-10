@@ -436,3 +436,79 @@ def open_match_url(match_id: int) -> dict:
            f"&home_name={ids['home']['name']}"
            f"&away_name={ids['away']['name']}&kickoff_ts={ko}")
     return {"ok": True, "url": url, "mid": mid}
+
+
+def team_last_matches_archive(team: str, limit: int = 10) -> dict:
+    """Last N finished Archive matches of a team (Match Odds block).
+
+    Team names are matched canonically (registry "PSG" vs archive
+    "Paris Saint Germain"). Per match: the team's own 1x2 Opening/Closing,
+    Change % = (closing/opening - 1) * 100 (same formula as the Archive
+    page) and the bookmaker margin (1/o1 + 1/oX + 1/o2 - 1) * 100 computed
+    from the Opening and Closing triples.
+    """
+    limit = max(1, min(int(limit or 10), 20))
+    empty = {"found": False, "team": team, "matches": []}
+    if not team:
+        return empty
+    pa.init_db()
+    con = pa.db()
+    con.row_factory = sqlite3.Row
+    rows = con.execute(
+        "SELECT id, home_team, away_team, kickoff_at, home_score, away_score "
+        "FROM matches_archive WHERE match_status='finished' "
+        "ORDER BY kickoff_at DESC").fetchall()
+    tc = _canon(team)
+    picked = []  # (row, is_home)
+    for m in rows:
+        is_home = _fuzzy(_canon(m["home_team"]), tc) or _fuzzy(m["home_team"], team)
+        is_away = (not is_home) and (_fuzzy(_canon(m["away_team"]), tc)
+                                     or _fuzzy(m["away_team"], team))
+        if is_home or is_away:
+            picked.append((m, is_home))
+            if len(picked) >= limit:
+                break
+    if not picked:
+        con.close()
+        return empty
+    ids = [m["id"] for m, _ in picked]
+    qmarks = ",".join("?" * len(ids))
+    odds_rows = con.execute(
+        "SELECT match_id, selection, opening_odds, closing_odds "
+        "FROM pinnacle_archive_odds WHERE match_id IN (%s) "
+        "AND market_type='1x2'" % qmarks, ids).fetchall()
+    con.close()
+    by_match = {}
+    for r in odds_rows:
+        by_match.setdefault(r["match_id"], {})[r["selection"]] = r
+
+    def _g(row, col):
+        return row[col] if row else None
+
+    def _margin(hw, dr, aw):
+        if hw and dr and aw and hw > 0 and dr > 0 and aw > 0:
+            return round((1 / hw + 1 / dr + 1 / aw - 1) * 100, 2)
+        return None
+
+    out = []
+    for m, is_home in picked:
+        d = by_match.get(m["id"], {})
+        hw, dr, aw = d.get("Home Win"), d.get("Draw"), d.get("Away Win")
+        sel = hw if is_home else aw
+        op, cl = _g(sel, "opening_odds"), _g(sel, "closing_odds")
+        change = round((cl / op - 1) * 100, 2) if op and cl else None
+        out.append({
+            "match_id": m["id"],
+            "kickoff_at": m["kickoff_at"],
+            "opponent": m["away_team"] if is_home else m["home_team"],
+            "venue": "H" if is_home else "A",
+            "score": ("%s-%s" % (m["home_score"], m["away_score"]))
+                     if m["home_score"] is not None else None,
+            "opening": op, "closing": cl, "change": change,
+            "margin_open": _margin(_g(hw, "opening_odds"),
+                                   _g(dr, "opening_odds"),
+                                   _g(aw, "opening_odds")),
+            "margin_close": _margin(_g(hw, "closing_odds"),
+                                    _g(dr, "closing_odds"),
+                                    _g(aw, "closing_odds"))})
+    return {"found": True, "team": team, "matches": out}

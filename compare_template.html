@@ -1053,6 +1053,7 @@ body {
         <div id="sw-odds-block" style="display:none;background:#fff;border:1px solid #e0e0e0;border-radius:6px;padding:10px 14px;font-size:12px;position:fixed;left:0;top:0;z-index:100;box-shadow:0 4px 14px rgba(15,22,35,.18);max-width:96vw;overflow-x:auto;">
           <div id="sw-odds-body" style="margin-top:6px;color:#64748b;">loading…</div>
           <div id="sw-odds-chart" style="display:none;margin-top:6px;width:980px;max-width:96vw;"></div>
+          <div id="sw-last10" style="display:none;margin-top:6px;width:980px;max-width:96vw;gap:14px;"></div>
         </div>
     </div>
     <div id="ro-page-dim"></div>
@@ -3303,6 +3304,51 @@ document.addEventListener('click', function(ev) {
         el.addEventListener('click',function(){swToggle(el.dataset.mid,el.dataset.sel);});});
     }catch(e){body.innerHTML='SteamWatch odds temporarily unavailable — last saved values will show when the connection returns.'}
   }
+  var L10_CACHE={}; // mid -> {home,away} last-10 archive matches
+  function swL10f(x){return x==null?'\u2014':(+x).toFixed(2);}
+  function swL10date(s){if(!s)return '';var iso=/Z$|[+-]\d\d:\d\d$/.test(s)?s:s+'Z';var d=new Date(iso);var p=function(n){return String(n).padStart(2,'0');};return p(d.getDate())+'.'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}
+  function swLast10Table(name,d){
+    var head='<div style="flex:1;min-width:468px;">'
+      +'<div style="font-weight:700;color:#1f2b40;margin-bottom:3px;font-size:11px;">'+esc(name)+' \u2014 Last 10 (Archive)</div>';
+    if(!d||!d.found||!d.matches||!d.matches.length)
+      return head+'<div style="color:#94a3b8;font-size:11px;">No archive matches</div></div>';
+    var th='<tr>'+['Date','Opponent','H/A','Open','Close','Chg','M.Open','M.Close'].map(function(h){
+      return '<th style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9;white-space:nowrap">'+h+'</th>';}).join('')+'</tr>';
+    var rows=d.matches.map(function(m){
+      var chg;
+      if(m.change==null)chg='\u2014';
+      else if(m.change>0)chg='<span style="color:#dc3545;font-weight:600">+'+m.change+'%</span>';
+      else if(m.change<0)chg='<span style="color:#17843f;font-weight:600">'+m.change+'%</span>';
+      else chg='0%';
+      var mo=m.margin_open==null?'\u2014':m.margin_open+'%';
+      var mc=m.margin_close==null?'\u2014':m.margin_close+'%';
+      return '<tr>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;white-space:nowrap">'+swL10date(m.kickoff_at)+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(m.opponent)+'">'+esc(m.opponent)+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+m.venue+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.opening)+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.closing)+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+chg+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+mo+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+mc+'</td>'
+        +'</tr>';}).join('');
+    return head+'<table style="border-collapse:collapse;width:100%"><thead style="background:#2e7af8;color:#fff">'+th+'</thead><tbody>'+rows+'</tbody></table></div>';
+  }
+  async function swLoadLast10(mid){
+    var box=document.getElementById('sw-last10');
+    try{
+      if(!L10_CACHE[mid]){
+        var parts=await Promise.all([SW_HOME,SW_AWAY].map(function(t){
+          return fetch('/archive/api/team-last-matches?team='+encodeURIComponent(t)+'&limit=10',{cache:'no-store'}).then(function(r){return r.json();});
+        }));
+        L10_CACHE[mid]={home:parts[0],away:parts[1]};
+      }
+      var cc=L10_CACHE[mid];
+      box.innerHTML=swLast10Table(SW_HOME,cc.home)+swLast10Table(SW_AWAY,cc.away);
+    }catch(e){
+      box.innerHTML='<div style="padding:8px;color:#94a3b8;font-size:11px;">Last matches unavailable</div>';
+    }
+  }
   async function swToggle(mid,sel){
     // Dec 8 2026 fix: cell labels are 'Home'/'Draw'/'Away' (commit 223897a),
     // but the history filter below still keys on '1'/'X'/'2'. Without this
@@ -3310,9 +3356,13 @@ document.addEventListener('click', function(ev) {
     // all three cells.
     sel=(sel==='Home')?'1':(sel==='Draw')?'X':sel;
     var box=document.getElementById('sw-odds-chart');
-    if(SW_OPEN&&SW_OPEN.mid===mid&&SW_OPEN.sel===sel){box.style.display='none';SW_OPEN=null;return;}
+    var l10=document.getElementById('sw-last10');
+    if(SW_OPEN&&SW_OPEN.mid===mid&&SW_OPEN.sel===sel){box.style.display='none';l10.style.display='none';SW_OPEN=null;return;}
     SW_OPEN={mid:mid,sel:sel};
     box.style.display='block';
+    l10.style.display='flex';
+    l10.innerHTML='<div style="padding:8px;color:#64748b;font-size:11px;">Loading last matches\u2026</div>';
+    swLoadLast10(mid);
     box.innerHTML='<div style="padding:14px;color:#64748b;">Loading Odds...</div>';
     var h;try{h=await (await fetch('/upcoming/api/match/'+mid+'/history',{cache:'no-store'})).json();}
     catch(e){box.innerHTML='<div style="padding:14px;color:#dc3545;">History load failed — saved odds above remain intact.</div>';return;}
