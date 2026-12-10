@@ -7569,7 +7569,18 @@ if (notFound.length > 0) {{
                 // user works with.
                 try {{
                     var roHostM = document.getElementById('reverse-odds-host');
-                    if (roHostM) roHostM.classList.remove('ro-auto');
+                    if (roHostM) {{
+                        roHostM.classList.remove('ro-auto');
+                        // clear any inline geometry left by a previous
+                        // auto-open session (manual = default placement)
+                        var roBoxM = roHostM.children[0];
+                        if (roBoxM) {{
+                            roBoxM.style.marginTop = '';
+                            roBoxM.style.height = '';
+                            roBoxM.style.marginRight = '';
+                            roBoxM.style.boxSizing = '';
+                        }}
+                    }}
                 }} catch (e) {{ /* noop */ }}
                 if (typeof window.toggleReverseOdds === 'function') {{
                     window.toggleReverseOdds();
@@ -7597,6 +7608,13 @@ if (notFound.length > 0) {{
                         if (roBoxG) {{
                             roBoxG.style.boxSizing = 'border-box';
                             roBoxG.style.marginTop = Math.max(0, (d.topOffset || 0) - 40) + 'px';
+                            // Dec 10 2026 (Max): sit the box right NEXT to
+                            // the Match Odds block (12px gap from its right
+                            // edge) instead of pinned to the frame edge.
+                            var roInnerRight = roHostG.clientWidth - 20;
+                            var roBw = roBoxG.offsetWidth || 260;
+                            var roWantLeft = (d.leftOffset || 0) + 12;
+                            roBoxG.style.marginRight = Math.max(0, roInnerRight - roBw - roWantLeft) + 'px';
                             if (d.height && d.height > 0) {{
                                 roBoxG.style.height = d.height + 'px';
                                 if (roBoxG.scrollHeight > d.height + 2) roBoxG.style.height = 'auto';

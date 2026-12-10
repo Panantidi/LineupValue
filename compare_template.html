@@ -1389,7 +1389,7 @@ body {
         var h = Math.round(br.height);
         if (roLastH && h < roLastH) h = roLastH; else roLastH = h;
         try {
-            oppFrame.contentWindow.postMessage({ type: 'setReverseOddsAutoGeom', topOffset: Math.round(br.top - fr.top), height: h }, '*');
+            oppFrame.contentWindow.postMessage({ type: 'setReverseOddsAutoGeom', topOffset: Math.round(br.top - fr.top), height: h, leftOffset: Math.round(br.right - fr.left) }, '*');
         } catch (e) { /* iframe may not be ready */ }
     }
     window.syncRoAutoGeom = syncRoAutoGeom;
