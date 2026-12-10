@@ -508,6 +508,10 @@ def team_last_matches_archive(team: str, limit: int = 10) -> dict:
             "score": ("%s-%s" % (m["home_score"], m["away_score"]))
                      if m["home_score"] is not None else None,
             "opening": op, "closing": cl, "change": change,
+            "open_h": _g(hw, "opening_odds"), "open_d": _g(dr, "opening_odds"),
+            "open_a": _g(aw, "opening_odds"),
+            "close_h": _g(hw, "closing_odds"), "close_d": _g(dr, "closing_odds"),
+            "close_a": _g(aw, "closing_odds"),
             "margin_open": _margin(_g(hw, "opening_odds"),
                                    _g(dr, "opening_odds"),
                                    _g(aw, "opening_odds")),
