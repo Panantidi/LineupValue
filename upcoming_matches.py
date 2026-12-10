@@ -496,7 +496,10 @@ def team_last_matches_archive(team: str, limit: int = 10) -> dict:
         hw, dr, aw = d.get("Home Win"), d.get("Draw"), d.get("Away Win")
         sel = hw if is_home else aw
         op, cl = _g(sel, "opening_odds"), _g(sel, "closing_odds")
-        change = round((cl / op - 1) * 100, 2) if op and cl else None
+        # Dec 9 2026 (Max): Change = Open / Closing * 100 - 100 (ratio
+        # formula, same convention as the Match Odds cell), NOT the
+        # Archive-table (closing/opening - 1) variant.
+        change = round((op / cl - 1) * 100, 2) if op and cl else None if op and cl else None
         out.append({
             "match_id": m["id"],
             "kickoff_at": m["kickoff_at"],
