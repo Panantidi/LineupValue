@@ -1084,6 +1084,13 @@ def render_team_view(team_id: str, embed: str = "", _travel_opp: str = "") -> HT
             z-index: 99998;
             pointer-events: auto;
         }}
+        /* Dec 10 2026 (Max) - auto-open variant (Match Odds block opens
+           Reverse Odds next to it): compact 320px box pinned to the
+           iframe's TOP-right so it sits beside the Match Odds block and
+           stays clear of the parent's saved-matches panel. Manual open
+           keeps the original 480px bottom-right placement. */
+        #reverse-odds-host.ro-auto {{ align-items: flex-start !important; }}
+        #reverse-odds-host.ro-auto > div {{ width: 320px !important; }}
         .container {{
             padding: 0 32px 24px 32px;
             max-width: 1400px;
@@ -7560,6 +7567,20 @@ if (notFound.length > 0) {{
                 // mode delegates to this iframe via postMessage; open
                 // the Reverse Odds modal inside whichever frame the
                 // user works with.
+                try {{
+                    var roHostM = document.getElementById('reverse-odds-host');
+                    if (roHostM) roHostM.classList.remove('ro-auto');
+                }} catch (e) {{ /* noop */ }}
+                if (typeof window.toggleReverseOdds === 'function') {{
+                    window.toggleReverseOdds();
+                }}
+            }} else if (d.type === 'openReverseOddsAuto') {{
+                // Dec 10 2026 (Max) - auto-open from the Match Odds block:
+                // same modal, compact top-right variant (see .ro-auto CSS).
+                try {{
+                    var roHostA = document.getElementById('reverse-odds-host');
+                    if (roHostA) roHostA.classList.add('ro-auto');
+                }} catch (e) {{ /* noop */ }}
                 if (typeof window.toggleReverseOdds === 'function') {{
                     window.toggleReverseOdds();
                 }}

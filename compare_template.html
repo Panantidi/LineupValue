@@ -1345,6 +1345,29 @@ body {
         if (pageDim) pageDim.style.display = 'block';
     }
     window.openReverseOddsInFrames = openReverseOddsInFrames;
+    // Dec 10 2026 (Max) - auto-open the Reverse Odds calculator when the
+    // Match Odds block opens: same postMessage path as the manual button,
+    // but the compact top-right variant inside the right frame so it sits
+    // next to the Match Odds block and clear of the saved-matches panel.
+    // Manual opening (header button) is untouched.
+    function openReverseOddsAuto() {
+        var oppFrame = document.getElementById('opp-frame');
+        var myFrame = document.getElementById('my-frame');
+        var pageDim = document.getElementById('ro-page-dim');
+        if (pageDim && pageDim.style.display === 'block') return;
+        try {
+            if (oppFrame && oppFrame.contentWindow) {
+                oppFrame.contentWindow.postMessage({ type: 'openReverseOddsAuto' }, '*');
+            }
+        } catch (e) { /* iframe may not be ready */ }
+        try {
+            if (myFrame && myFrame.contentWindow) {
+                myFrame.contentWindow.postMessage({ type: 'setReverseOddsDim', on: true }, '*');
+            }
+        } catch (e) { /* iframe may not be ready */ }
+        if (pageDim) pageDim.style.display = 'block';
+    }
+    window.openReverseOddsAuto = openReverseOddsAuto;
     // A click on the page dim (header/gaps/margins area outside both
     // iframes) closes the calculator — same click-outside UX as Team
     // mode.
@@ -3466,6 +3489,7 @@ document.addEventListener('click', function(ev) {
       b.style.top=Math.round(r.bottom+10-hr.top)+'px';
       b.style.transform='translateX(-50%)';
       b.style.display='block';
+      openReverseOddsAuto();
     } else {
       b.style.display='none';
     }
