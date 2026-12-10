@@ -3551,16 +3551,31 @@ document.addEventListener('click', function(ev) {
     var attach=function(){
       try{
         var d=f.contentWindow.document;
-        d.addEventListener('click',function(){
+        d.addEventListener('click',function(ev){
           // Dec 8 2026 fix: do NOT stopPropagation here — capture-phase
           // stopPropagation on the iframe document swallowed EVERY click
           // inside team iframes, killing all inline onclick handlers
           // (Add Lineups Go/Upload/Paste/Run AI, row X buttons, favorites).
           // Clicks inside an iframe never reach the parent document anyway,
           // so plain hideOddsBlock() is enough for outside-close.
+          // Dec 10 2026 (Max): while the Reverse Odds calculator is open in
+          // this frame, its clicks (inputs, Calculate, backdrop) must NOT
+          // close the Match Odds block — the user works with both side by
+          // side. The RO backdrop covers the whole frame, so every click
+          // here lands inside the RO host while it is open.
+          try{
+            var roh=d.getElementById('reverse-odds-host');
+            if(roh && roh.style.display==='flex' && roh.contains(ev.target)) return;
+          }catch(e){}
           hideOddsBlock();
         },true);
-        d.addEventListener('touchstart',function(){hideOddsBlock();},true);
+        d.addEventListener('touchstart',function(ev){
+          try{
+            var roh=d.getElementById('reverse-odds-host');
+            if(roh && roh.style.display==='flex' && roh.contains(ev.target)) return;
+          }catch(e){}
+          hideOddsBlock();
+        },true);
       }catch(e){}
     };
     f.addEventListener('load',attach);
