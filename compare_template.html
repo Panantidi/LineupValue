@@ -3491,7 +3491,9 @@ document.addEventListener('click', function(ev) {
     if(bbtn&&bbtn.contains(t))return;
     b.style.display='none';
   },true);
-  window.addEventListener('scroll',hideOddsBlock,true);
+  // Dec 10 2026 (Max): do NOT close the Match Odds block on scrolling —
+  // it is position:fixed, so it just stays on screen while the page scrolls.
+  // Outside-click / outside-touch close handlers above remain in place.
   Array.prototype.forEach.call(document.querySelectorAll('iframe.team-frame'),function(f){
     var attach=function(){
       try{
