@@ -3306,6 +3306,7 @@ document.addEventListener('click', function(ev) {
   }
   var L10_CACHE={}; // mid -> {home,away} last-10 archive matches
   function swL10f(x){return x==null?'\u2014':(+x).toFixed(2);}
+  function swL10blk(op,cl){if(cl==null)return '';if(op==null)return '<span class="sw-flat">'+swL10f(cl)+'</span>';var cls=cl>op?'up':(cl<op?'down':'flat');var bg=cls=='up'?'#dc3545':(cls=='down'?'#17843f':'#e67e22');return '<span style="display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;font-weight:700;color:#fff;background:'+bg+'">'+swL10f(cl)+'</span>';}
   function swL10date(s){if(!s)return '';var iso=/Z$|[+-]\d\d:\d\d$/.test(s)?s:s+'Z';var d=new Date(iso);var p=function(n){return String(n).padStart(2,'0');};return p(d.getDate())+'.'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}
   function swLast10Table(name,d){
     var head='<div style="flex:1;min-width:468px;color:#1f2b40;">'
@@ -3331,9 +3332,9 @@ document.addEventListener('click', function(ev) {
         +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.open_h)+'</td>'
         +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.open_d)+'</td>'
         +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.open_a)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.close_h)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.close_d)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.close_a)+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10blk(m.open_h,m.close_h)+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10blk(m.open_d,m.close_d)+'</td>'
+        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10blk(m.open_a,m.close_a)+'</td>'
         +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+chg+'</td>'
         +'</tr>';}).join('');
     return head+'<table style="border-collapse:collapse;width:100%;color:#1f2b40"><thead style="background:#2e7af8;color:#fff">'+th+'</thead><tbody>'+rows+'</tbody></table></div>';
