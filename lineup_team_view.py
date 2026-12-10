@@ -7584,6 +7584,28 @@ if (notFound.length > 0) {{
                 if (typeof window.toggleReverseOdds === 'function') {{
                     window.toggleReverseOdds();
                 }}
+            }} else if (d.type === 'setReverseOddsAutoGeom') {{
+                // Dec 10 2026 (Max) - parent keeps the auto-open Reverse
+                // Odds box aligned with the Match Odds block: same top,
+                // same height (when the block is tall enough to hold the
+                // calculator content). Manual mode (no .ro-auto) ignores
+                // this message entirely.
+                try {{
+                    var roHostG = document.getElementById('reverse-odds-host');
+                    if (roHostG && roHostG.classList.contains('ro-auto') && roHostG.style.display === 'flex') {{
+                        var roBoxG = roHostG.children[0];
+                        if (roBoxG) {{
+                            roBoxG.style.boxSizing = 'border-box';
+                            roBoxG.style.marginTop = Math.max(0, (d.topOffset || 0) - 40) + 'px';
+                            if (d.height && d.height > 0) {{
+                                roBoxG.style.height = d.height + 'px';
+                                if (roBoxG.scrollHeight > d.height + 2) roBoxG.style.height = 'auto';
+                            }} else {{
+                                roBoxG.style.height = 'auto';
+                            }}
+                        }}
+                    }}
+                }} catch (e) {{ /* noop */ }}
             }} else if (d.type === 'setReverseOddsDim') {{
                 // Aug 30 2026 — the parent dims the frame that hosts NO
                 // modal, so BOTH frames read as "behind the modal".

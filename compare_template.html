@@ -1366,8 +1366,32 @@ body {
             }
         } catch (e) { /* iframe may not be ready */ }
         if (pageDim) pageDim.style.display = 'block';
+        syncRoAutoGeom();
     }
     window.openReverseOddsAuto = openReverseOddsAuto;
+    // Dec 10 2026 (Max) - keep the auto-open Reverse Odds box visually
+    // aligned with the Match Odds block: same top, same height (the box
+    // falls back to its natural height when the block is too short).
+    // Geometry is scroll-independent (viewport rects captured in one tick).
+    function syncRoAutoGeom() {
+        var b = document.getElementById('sw-odds-block');
+        var oppFrame = document.getElementById('opp-frame');
+        var pageDim = document.getElementById('ro-page-dim');
+        if (!b || !oppFrame || !pageDim) return;
+        if (pageDim.style.display !== 'block' || b.style.display === 'none') return;
+        var br = b.getBoundingClientRect();
+        var fr = oppFrame.getBoundingClientRect();
+        try {
+            oppFrame.contentWindow.postMessage({ type: 'setReverseOddsAutoGeom', topOffset: Math.round(br.top - fr.top), height: Math.round(br.height) }, '*');
+        } catch (e) { /* iframe may not be ready */ }
+    }
+    window.syncRoAutoGeom = syncRoAutoGeom;
+    if (window.ResizeObserver) {
+        var _roMoBlock = document.getElementById('sw-odds-block');
+        if (_roMoBlock) {
+            new ResizeObserver(function () { syncRoAutoGeom(); }).observe(_roMoBlock);
+        }
+    }
     // A click on the page dim (header/gaps/margins area outside both
     // iframes) closes the calculator — same click-outside UX as Team
     // mode.
