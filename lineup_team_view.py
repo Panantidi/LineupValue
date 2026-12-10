@@ -1090,7 +1090,7 @@ def render_team_view(team_id: str, embed: str = "", _travel_opp: str = "") -> HT
            stays clear of the parent's saved-matches panel. Manual open
            keeps the original 480px bottom-right placement. */
         #reverse-odds-host.ro-auto {{ align-items: flex-start !important; }}
-        #reverse-odds-host.ro-auto > div {{ width: 320px !important; }}
+        #reverse-odds-host.ro-auto > div {{ width: 260px !important; }}
         .container {{
             padding: 0 32px 24px 32px;
             max-width: 1400px;
