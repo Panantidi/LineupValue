@@ -3516,6 +3516,7 @@ document.addEventListener('click', function(ev) {
       openReverseOddsAuto();
     } else {
       b.style.display='none';
+      closeReverseOddsAuto();
     }
   }
   var bbtn=document.getElementById('match-odds-toggle');
@@ -3524,9 +3525,25 @@ document.addEventListener('click', function(ev) {
   // Close the odds block/chart when the user clicks anywhere outside it
   // (page background, header buttons, and both team iframes — they are
   // same-origin, so their documents are reachable).
+  // Dec 10 2026 (Max): Match Odds and Reverse Odds close TOGETHER — any
+  // click outside their blocks hides both (RO modal + dims cleared).
+  function closeReverseOddsAuto(){
+    var oppFrame=document.getElementById('opp-frame');
+    var myFrame=document.getElementById('my-frame');
+    var pageDim=document.getElementById('ro-page-dim');
+    try{
+      if(oppFrame&&oppFrame.contentWindow)oppFrame.contentWindow.postMessage({type:'closeReverseOdds'},'*');
+    }catch(e){}
+    try{
+      if(myFrame&&myFrame.contentWindow)myFrame.contentWindow.postMessage({type:'setReverseOddsDim',on:false},'*');
+    }catch(e){}
+    if(pageDim)pageDim.style.display='none';
+  }
+  window.closeReverseOddsAuto = closeReverseOddsAuto;
   function hideOddsBlock(){
     var b=document.getElementById('sw-odds-block');
     if(b&&b.style.display!=='none')b.style.display='none';
+    closeReverseOddsAuto();
   }
   document.addEventListener('click',function(ev){
     var b=document.getElementById('sw-odds-block');
@@ -3534,7 +3551,9 @@ document.addEventListener('click', function(ev) {
     var t=ev.target;
     if(b.contains(t))return;
     if(bbtn&&bbtn.contains(t))return;
-    b.style.display='none';
+    // Dec 10 2026 (Max): hideOddsBlock() also closes the Reverse Odds
+    // modal — the two blocks always close together on outside clicks.
+    hideOddsBlock();
   },true);
   document.addEventListener('touchstart',function(ev){
     var b=document.getElementById('sw-odds-block');
@@ -3542,7 +3561,7 @@ document.addEventListener('click', function(ev) {
     var t=ev.target;
     if(b.contains(t))return;
     if(bbtn&&bbtn.contains(t))return;
-    b.style.display='none';
+    hideOddsBlock();
   },true);
   // Dec 10 2026 (Max): do NOT close the Match Odds block on scrolling —
   // it is position:fixed, so it just stays on screen while the page scrolls.
@@ -3558,21 +3577,27 @@ document.addEventListener('click', function(ev) {
           // (Add Lineups Go/Upload/Paste/Run AI, row X buttons, favorites).
           // Clicks inside an iframe never reach the parent document anyway,
           // so plain hideOddsBlock() is enough for outside-close.
-          // Dec 10 2026 (Max): while the Reverse Odds calculator is open in
-          // this frame, its clicks (inputs, Calculate, backdrop) must NOT
-          // close the Match Odds block — the user works with both side by
-          // side. The RO backdrop covers the whole frame, so every click
-          // here lands inside the RO host while it is open.
+          // Dec 10 2026 (Max): clicks INSIDE the Reverse Odds calculator
+          // card keep both blocks open (user works with both side by
+          // side); clicks on the backdrop (host area around the card)
+          // close BOTH — the frame itself closes the modal on backdrop
+          // clicks, hideOddsBlock() here closes Match Odds.
           try{
             var roh=d.getElementById('reverse-odds-host');
-            if(roh && roh.style.display==='flex' && roh.contains(ev.target)) return;
+            if(roh && roh.style.display==='flex'){
+              var rob=roh.children[0];
+              if(rob && rob.contains(ev.target)) return;
+            }
           }catch(e){}
           hideOddsBlock();
         },true);
         d.addEventListener('touchstart',function(ev){
           try{
             var roh=d.getElementById('reverse-odds-host');
-            if(roh && roh.style.display==='flex' && roh.contains(ev.target)) return;
+            if(roh && roh.style.display==='flex'){
+              var rob2=roh.children[0];
+              if(rob2 && rob2.contains(ev.target)) return;
+            }
           }catch(e){}
           hideOddsBlock();
         },true);
