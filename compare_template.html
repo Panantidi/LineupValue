@@ -1373,23 +1373,20 @@ body {
     // aligned with the Match Odds block: same top, same height (the box
     // falls back to its natural height when the block is too short).
     // Geometry is scroll-independent (viewport rects captured in one tick).
-    // Dec 10 2026 (Max): never-shrink latch — while switching odds cells
-    // the Match Odds block transiently collapses (Last-10 tables reload),
-    // which must NOT change the Reverse Odds box height. Keep the last
-    // settled height instead; the latch resets when the pair is closed.
-    var roLastH = 0;
+    // Dec 10 2026 (Max): Reverse Odds height is ALWAYS exactly the current
+    // Match Odds block height (no latching) — the frame-side fallback to
+    // natural height still applies only when the block is too short to
+    // hold the calculator content (collapsed state).
     function syncRoAutoGeom() {
         var b = document.getElementById('sw-odds-block');
         var oppFrame = document.getElementById('opp-frame');
         var pageDim = document.getElementById('ro-page-dim');
         if (!b || !oppFrame || !pageDim) return;
-        if (pageDim.style.display !== 'block' || b.style.display === 'none') { roLastH = 0; return; }
+        if (pageDim.style.display !== 'block' || b.style.display === 'none') return;
         var br = b.getBoundingClientRect();
         var fr = oppFrame.getBoundingClientRect();
-        var h = Math.round(br.height);
-        if (roLastH && h < roLastH) h = roLastH; else roLastH = h;
         try {
-            oppFrame.contentWindow.postMessage({ type: 'setReverseOddsAutoGeom', topOffset: Math.round(br.top - fr.top), height: h, leftOffset: Math.round(br.right - fr.left) }, '*');
+            oppFrame.contentWindow.postMessage({ type: 'setReverseOddsAutoGeom', topOffset: Math.round(br.top - fr.top), height: Math.round(br.height), leftOffset: Math.round(br.right - fr.left) }, '*');
         } catch (e) { /* iframe may not be ready */ }
     }
     window.syncRoAutoGeom = syncRoAutoGeom;
