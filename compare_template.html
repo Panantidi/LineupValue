@@ -3362,17 +3362,17 @@ document.addEventListener('click', function(ev) {
   function swLast10Table(name,d,label){
     label=label||'Last 10 matches';
     var head='<div style="flex:1 0 600px;color:#1f2b40;">'
-      +'<div style="font-weight:700;color:#1f2b40;margin-bottom:3px;font-size:11px;">'+esc(name)+' \u2014 '+esc(label)+'</div>';
+      +'<div style="font-weight:700;color:#1f2b40;margin-bottom:3px;font-size:12px;">'+esc(name)+' \u2014 '+esc(label)+'</div>';
     if(!d||!d.found||!d.matches||!d.matches.length)
       return head+'<div style="color:#94a3b8;font-size:11px;">No archive matches</div></div>';
-    var ths='<th style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9;white-space:nowrap">';
+    var ths='<th style="padding:2px 4px;font-size:11px;border:1px solid #4a8ef9;white-space:nowrap">';
     // Dec 10 2026 (Max): Date/Opponent/H/A (and Chg) merged into a single
     // rowspan=2 cell each, header centered; second header row only holds
     // H/D/A under Open and Close.
-    var thc='<th rowspan="2" style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9;text-align:center;vertical-align:middle">';
+    var thc='<th rowspan="2" style="padding:2px 4px;font-size:11px;border:1px solid #4a8ef9;text-align:center;vertical-align:middle">';
     var th='<tr>'+thc+'Date</th>'+thc+'Opponent</th>'+thc+'H/A</th>'
-      +'<th colspan="3" style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9">Opening</th>'
-      +'<th colspan="3" style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9">Closing</th>'
+      +'<th colspan="3" style="padding:2px 4px;font-size:11px;border:1px solid #4a8ef9">Opening</th>'
+      +'<th colspan="3" style="padding:2px 4px;font-size:11px;border:1px solid #4a8ef9">Closing</th>'
       +thc+'Change</th></tr>'
       +'<tr>'+['H','D','A','H','D','A'].map(function(h){return ths+h+'</th>';}).join('')+'</tr>';
     var rows=d.matches.map(function(m){
@@ -3382,16 +3382,16 @@ document.addEventListener('click', function(ev) {
       else if(m.change>0)chg='<span style="color:#17843f;font-weight:600">▼'+Math.abs(m.change)+'%</span>';
       else chg='<span style="color:#e67e22;font-weight:600">0%</span>';
       return '<tr>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;white-space:nowrap">'+swL10date(m.kickoff_at)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(m.opponent)+'">'+esc(m.opponent)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+m.venue+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.open_h)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.open_d)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10f(m.open_a)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10blk(m.open_h,m.close_h)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10blk(m.open_d,m.close_d)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+swL10blk(m.open_a,m.close_a)+'</td>'
-        +'<td style="padding:2px 4px;border-bottom:1px solid #e8eef7;text-align:center">'+chg+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;white-space:nowrap">'+swL10date(m.kickoff_at)+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(m.opponent)+'">'+esc(m.opponent)+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center">'+m.venue+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center">'+swL10f(m.open_h)+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center">'+swL10f(m.open_d)+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center">'+swL10f(m.open_a)+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center">'+swL10blk(m.open_h,m.close_h)+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center">'+swL10blk(m.open_d,m.close_d)+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center">'+swL10blk(m.open_a,m.close_a)+'</td>'
+        +'<td style="padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;text-align:center">'+chg+'</td>'
         +'</tr>';}).join('');
     return head+'<table style="border-collapse:collapse;width:100%;color:#1f2b40"><thead style="background:#2e7af8;color:#fff">'+th+'</thead><tbody>'+rows+'</tbody></table></div>';
   }
@@ -3407,13 +3407,13 @@ document.addEventListener('click', function(ev) {
   function swH2Hchg(o,c){var p=swH2Hpct(o,c);if(p==null)return '<span style="color:#94a3b8">\u2014</span>';if(p===0)return '<span style="color:#e67e22;font-weight:700">0%</span>';var col=p<0?'#dc3545':'#17843f';var arr=p<0?'\u25b2':'\u25bc';return '<span style="color:'+col+';font-weight:700">'+arr+Math.abs(p)+'%</span>';}
   function swH2HTable(name,d){
     if(!d||!d.found||!d.matches||!d.matches.length)return '';
-    var td='padding:2px 2px;border-bottom:1px solid #e8eef7;font-size:10px;';
-    var thc='<th rowspan="2" style="padding:2px 2px;font-size:10px;border:1px solid #4a8ef9;text-align:center;vertical-align:middle">';
-    var ths='<th style="padding:2px 2px;font-size:10px;border:1px solid #4a8ef9;white-space:nowrap">';
-    var thg='<th colspan="3" style="padding:2px 2px;font-size:10px;border:1px solid #4a8ef9">';
+    var td='padding:3px 4px;border-bottom:1px solid #e8eef7;font-size:12px;';
+    var thc='<th rowspan="2" style="padding:2px 2px;font-size:11px;border:1px solid #4a8ef9;text-align:center;vertical-align:middle">';
+    var ths='<th style="padding:2px 2px;font-size:11px;border:1px solid #4a8ef9;white-space:nowrap">';
+    var thg='<th colspan="3" style="padding:2px 2px;font-size:11px;border:1px solid #4a8ef9">';
     var th='<tr>'+thc+'Date</th>'+thc+'Home</th>'+thc+'Away</th>'+thc+'League</th>'
       +thg+'Opening</th>'+thg+'Closing</th>'+thg+'Change</th>'
-      +'<th colspan="2" style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9">Margin,%</th></tr>'
+      +'<th colspan="2" style="padding:2px 4px;font-size:11px;border:1px solid #4a8ef9">Margin,%</th></tr>'
       +'<tr>'+['H','D','A','H','D','A','H','D','A','O','C'].map(function(h){return ths+h+'</th>';}).join('')+'</tr>';
     var rows=d.matches.map(function(m){
       return '<tr>'
@@ -3434,7 +3434,7 @@ document.addEventListener('click', function(ev) {
         +'<td style="'+td+'text-align:center">'+(m.margin_close!=null?m.margin_close.toFixed(2)+'%':'\u2014')+'</td>'
         +'</tr>';}).join('');
     return '<div style="width:100%;color:#1f2b40;text-align:center;">'
-      +'<div style="font-weight:700;color:#1f2b40;margin:10px 0 3px;font-size:11px;text-align:left;">'+esc(name)+'</div>'
+      +'<div style="font-weight:700;color:#1f2b40;margin:10px 0 3px;font-size:12px;">'+esc(name)+'</div>'
       +'<table style="border-collapse:collapse;width:100%;margin:0 auto;color:#1f2b40"><thead style="background:#2e7af8;color:#fff">'+th+'</thead><tbody>'+rows+'</tbody></table></div>';
   }
   async function swLoadLast10(mid){
