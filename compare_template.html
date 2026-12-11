@@ -3395,30 +3395,67 @@ document.addEventListener('click', function(ev) {
         +'</tr>';}).join('');
     return head+'<table style="border-collapse:collapse;width:100%;color:#1f2b40"><thead style="background:#2e7af8;color:#fff">'+th+'</thead><tbody>'+rows+'</tbody></table></div>';
   }
+  // Dec 11 2026 (Max): H2H table in FULL Archive-row format (same cells
+  // and colors as the Archive page): dd.mm.yyyy HH:MM | home | away |
+  // country - league | opening H/D/A | closing H/D/A (colored blocks:
+  // up red / down green / flat orange) | per-outcome change (pct =
+  // open/close*100-100; up red \u25b2 / down green \u25bc) | Margin,% open+close.
+  function swH2Hf(x){return x==null?'\u2014':(+x).toFixed(2);}
+  function swH2Hdate(s){if(!s)return '';var iso=/Z$|[+-]\d\d:\d\d$/.test(s)?s:s+'Z';var d=new Date(iso);var p=function(n){return String(n).padStart(2,'0');};return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
+  function swH2Hpct(o,c){if(o==null||c==null||!o||!c)return null;return Math.round((o/c*100-100)*100)/100;}
+  function swH2Hblk(o,c){if(c==null)return '<span style="color:#94a3b8">\u2014</span>';var cls=(o!=null&&c>o)?'up':((o!=null&&c<o)?'down':'flat');var bg=cls=='up'?'#dc3545':(cls=='down'?'#17843f':'#e67e22');return '<span style="display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;font-weight:700;color:#fff;background:'+bg+'">'+swH2Hf(c)+'</span>';}
+  function swH2Hchg(o,c){var p=swH2Hpct(o,c);if(p==null)return '<span style="color:#94a3b8">\u2014</span>';if(p===0)return '<span style="color:#e67e22;font-weight:700">0%</span>';var col=p<0?'#dc3545':'#17843f';var arr=p<0?'\u25b2':'\u25bc';return '<span style="color:'+col+';font-weight:700">'+arr+Math.abs(p)+'%</span>';}
+  function swH2HTable(name,d){
+    if(!d||!d.found||!d.matches||!d.matches.length)return '';
+    var td='padding:2px 4px;border-bottom:1px solid #e8eef7;';
+    var thc='<th rowspan="2" style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9;text-align:center;vertical-align:middle">';
+    var ths='<th style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9;white-space:nowrap">';
+    var thg='<th colspan="3" style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9">';
+    var th='<tr>'+thc+'Date</th>'+thc+'Home</th>'+thc+'Away</th>'+thc+'League</th>'
+      +thg+'Opening</th>'+thg+'Closing</th>'+thg+'Change</th>'
+      +'<th colspan="2" style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9">Margin,%</th></tr>'
+      +'<tr>'+['H','D','A','H','D','A','H','D','A','O','C'].map(function(h){return ths+h+'</th>';}).join('')+'</tr>';
+    var rows=d.matches.map(function(m){
+      return '<tr>'
+        +'<td style="'+td+'white-space:nowrap">'+swH2Hdate(m.kickoff_at)+'</td>'
+        +'<td style="'+td+'white-space:nowrap">'+esc(m.home_team)+'</td>'
+        +'<td style="'+td+'white-space:nowrap">'+esc(m.away_team)+'</td>'
+        +'<td style="'+td+'white-space:nowrap;color:#64748b;font-size:11px">'+esc((m.country||'')+' - '+(m.competition||''))+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hf(m.open_h)+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hf(m.open_d)+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hf(m.open_a)+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hblk(m.open_h,m.close_h)+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hblk(m.open_d,m.close_d)+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hblk(m.open_a,m.close_a)+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hchg(m.open_h,m.close_h)+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hchg(m.open_d,m.close_d)+'</td>'
+        +'<td style="'+td+'text-align:center">'+swH2Hchg(m.open_a,m.close_a)+'</td>'
+        +'<td style="'+td+'text-align:center">'+(m.margin_open!=null?m.margin_open.toFixed(2)+'%':'\u2014')+'</td>'
+        +'<td style="'+td+'text-align:center">'+(m.margin_close!=null?m.margin_close.toFixed(2)+'%':'\u2014')+'</td>'
+        +'</tr>';}).join('');
+    return '<div style="width:100%;color:#1f2b40;">'
+      +'<div style="font-weight:700;color:#1f2b40;margin:10px 0 3px;font-size:11px;">'+esc(name)+'</div>'
+      +'<table style="border-collapse:collapse;width:100%;color:#1f2b40"><thead style="background:#2e7af8;color:#fff">'+th+'</thead><tbody>'+rows+'</tbody></table></div>';
+  }
   async function swLoadLast10(mid){
     var box=document.getElementById('sw-last10');
     try{
       if(!L10_CACHE[mid]){
-        // Dec 11 2026 (Max): + H2H tables BELOW the two Last 10 tables —
-        // finished Archive matches BETWEEN the two teams (each side's own
-        // perspective), same table format as Last 10; rendered ONLY when
-        // such matches exist.
+        // Dec 11 2026 (Max): + ONE H2H table BELOW the two Last 10 tables
+        // (NOT beside) — finished Archive matches BETWEEN the two teams,
+        // full Archive-style rows (date+time, both teams, country-league,
+        // opening/closing 1x2, per-outcome change, margins); rendered ONLY
+        // when such matches exist.
         var parts=await Promise.all(
           [SW_HOME,SW_AWAY].map(function(t){
             return fetch('/archive/api/team-last-matches?team='+encodeURIComponent(t)+'&limit=10',{cache:'no-store'}).then(function(r){return r.json();});
-          }).concat([SW_HOME,SW_AWAY].map(function(t,i){
-            var opp=i===0?SW_AWAY:SW_HOME;
-            return fetch('/archive/api/team-last-matches?team='+encodeURIComponent(t)+'&opponent='+encodeURIComponent(opp)+'&limit=20',{cache:'no-store'}).then(function(r){return r.json();});
-          })));
-        L10_CACHE[mid]={home:parts[0],away:parts[1],h2hHome:parts[2],h2hAway:parts[3]};
+          }).concat([fetch('/archive/api/team-last-matches?team='+encodeURIComponent(SW_HOME)+'&opponent='+encodeURIComponent(SW_AWAY)+'&limit=20',{cache:'no-store'}).then(function(r){return r.json();})]));
+        L10_CACHE[mid]={home:parts[0],away:parts[1],h2h:parts[2]};
       }
       var cc=L10_CACHE[mid];
-      var html=swLast10Table(SW_HOME,cc.home)+swLast10Table(SW_AWAY,cc.away);
-      if((cc.h2hHome&&cc.h2hHome.found&&cc.h2hHome.matches.length)
-         ||(cc.h2hAway&&cc.h2hAway.found&&cc.h2hAway.matches.length)){
-        html+=swLast10Table(SW_HOME,cc.h2hHome,'H2H vs '+SW_AWAY)
-             +swLast10Table(SW_AWAY,cc.h2hAway,'H2H vs '+SW_HOME);
-      }
+      var html='<div style="display:flex;gap:12px;align-items:flex-start">'
+        +swLast10Table(SW_HOME,cc.home)+swLast10Table(SW_AWAY,cc.away)+'</div>'
+        +swH2HTable('H2H \u2014 '+SW_HOME+' vs '+SW_AWAY,cc.h2h);
       box.innerHTML=html;
     }catch(e){
       box.innerHTML='<div style="padding:8px;color:#94a3b8;font-size:11px;">Last matches unavailable</div>';

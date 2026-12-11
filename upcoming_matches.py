@@ -483,7 +483,8 @@ def team_last_matches_archive(team: str, limit: int = 10,
     con = pa.db()
     con.row_factory = sqlite3.Row
     rows = con.execute(
-        "SELECT id, home_team, away_team, kickoff_at, home_score, away_score "
+        "SELECT id, home_team, away_team, kickoff_at, home_score, away_score, "
+        "country, competition "
         "FROM matches_archive WHERE match_status='finished' "
         "ORDER BY kickoff_at DESC").fetchall()
     tc = _canon(team)
@@ -587,6 +588,8 @@ def team_last_matches_archive(team: str, limit: int = 10,
         out.append({
             "match_id": m["id"],
             "kickoff_at": m["kickoff_at"],
+            "home_team": m["home_team"], "away_team": m["away_team"],
+            "country": m["country"], "competition": m["competition"],
             "opponent": m["away_team"] if is_home else m["home_team"],
             "venue": "H" if is_home else "A",
             "score": ("%s-%s" % (m["home_score"], m["away_score"]))
