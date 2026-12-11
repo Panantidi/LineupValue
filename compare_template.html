@@ -3359,9 +3359,10 @@ document.addEventListener('click', function(ev) {
   function swL10f(x){return x==null?'\u2014':(+x).toFixed(2);}
   function swL10blk(op,cl){if(cl==null)return '';if(op==null)return '<span class="sw-flat">'+swL10f(cl)+'</span>';var cls=cl>op?'up':(cl<op?'down':'flat');var bg=cls=='up'?'#dc3545':(cls=='down'?'#17843f':'#e67e22');return '<span style="display:inline-block;min-width:38px;padding:1px 5px;border-radius:4px;font-weight:700;color:#fff;background:'+bg+'">'+swL10f(cl)+'</span>';}
   function swL10date(s){if(!s)return '';var iso=/Z$|[+-]\d\d:\d\d$/.test(s)?s:s+'Z';var d=new Date(iso);var p=function(n){return String(n).padStart(2,'0');};return p(d.getDate())+'.'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}
-  function swLast10Table(name,d){
+  function swLast10Table(name,d,label){
+    label=label||'Last 10 matches';
     var head='<div style="flex:1 0 600px;color:#1f2b40;">'
-      +'<div style="font-weight:700;color:#1f2b40;margin-bottom:3px;font-size:11px;">'+esc(name)+' \u2014 Last 10 matches</div>';
+      +'<div style="font-weight:700;color:#1f2b40;margin-bottom:3px;font-size:11px;">'+esc(name)+' \u2014 '+esc(label)+'</div>';
     if(!d||!d.found||!d.matches||!d.matches.length)
       return head+'<div style="color:#94a3b8;font-size:11px;">No archive matches</div></div>';
     var ths='<th style="padding:2px 4px;font-size:10px;border:1px solid #4a8ef9;white-space:nowrap">';
@@ -3398,13 +3399,27 @@ document.addEventListener('click', function(ev) {
     var box=document.getElementById('sw-last10');
     try{
       if(!L10_CACHE[mid]){
-        var parts=await Promise.all([SW_HOME,SW_AWAY].map(function(t){
-          return fetch('/archive/api/team-last-matches?team='+encodeURIComponent(t)+'&limit=10',{cache:'no-store'}).then(function(r){return r.json();});
-        }));
-        L10_CACHE[mid]={home:parts[0],away:parts[1]};
+        // Dec 11 2026 (Max): + H2H tables BELOW the two Last 10 tables —
+        // finished Archive matches BETWEEN the two teams (each side's own
+        // perspective), same table format as Last 10; rendered ONLY when
+        // such matches exist.
+        var parts=await Promise.all(
+          [SW_HOME,SW_AWAY].map(function(t){
+            return fetch('/archive/api/team-last-matches?team='+encodeURIComponent(t)+'&limit=10',{cache:'no-store'}).then(function(r){return r.json();});
+          }).concat([SW_HOME,SW_AWAY].map(function(t,i){
+            var opp=i===0?SW_AWAY:SW_HOME;
+            return fetch('/archive/api/team-last-matches?team='+encodeURIComponent(t)+'&opponent='+encodeURIComponent(opp)+'&limit=20',{cache:'no-store'}).then(function(r){return r.json();});
+          })));
+        L10_CACHE[mid]={home:parts[0],away:parts[1],h2hHome:parts[2],h2hAway:parts[3]};
       }
       var cc=L10_CACHE[mid];
-      box.innerHTML=swLast10Table(SW_HOME,cc.home)+swLast10Table(SW_AWAY,cc.away);
+      var html=swLast10Table(SW_HOME,cc.home)+swLast10Table(SW_AWAY,cc.away);
+      if((cc.h2hHome&&cc.h2hHome.found&&cc.h2hHome.matches.length)
+         ||(cc.h2hAway&&cc.h2hAway.found&&cc.h2hAway.matches.length)){
+        html+=swLast10Table(SW_HOME,cc.h2hHome,'H2H vs '+SW_AWAY)
+             +swLast10Table(SW_AWAY,cc.h2hAway,'H2H vs '+SW_HOME);
+      }
+      box.innerHTML=html;
     }catch(e){
       box.innerHTML='<div style="padding:8px;color:#94a3b8;font-size:11px;">Last matches unavailable</div>';
     }

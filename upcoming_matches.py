@@ -462,8 +462,12 @@ def open_match_url(match_id: int) -> dict:
     return {"ok": True, "url": url, "mid": mid}
 
 
-def team_last_matches_archive(team: str, limit: int = 10) -> dict:
+def team_last_matches_archive(team: str, limit: int = 10,
+                              opponent: str = "") -> dict:
     """Last N finished Archive matches of a team (Match Odds block).
+
+    With opponent set: H2H mode — only finished matches BETWEEN team and
+    opponent (same output shape; is_home still refers to `team`).
 
     Team names are matched canonically (registry "PSG" vs archive
     "Paris Saint Germain"). Per match: the team's own 1x2 Opening/Closing,
@@ -490,22 +494,63 @@ def team_last_matches_archive(team: str, limit: int = 10) -> dict:
     # used ONLY when nothing matched exactly, and only when it resolves to
     # a SINGLE archive club; multiple fuzzy candidates mean ambiguity ->
     # return no data instead of wrong data ("DC United" vs every *United).
-    picked = [(m, _canon(m["home_team"]) == tc)
-              for m in rows
-              if _canon(m["home_team"]) == tc or _canon(m["away_team"]) == tc]
-    if not picked:
-        cand = {}
+    oc = _canon(opponent) if opponent else ""
+    if oc:
+        # Dec 11 2026 (Max): H2H tables in the Match Odds block — only
+        # finished Archive matches BETWEEN team and opponent, from the
+        # team's own perspective (same table format as Last 10). Same
+        # two-pass discipline: pass 1 = exact canonical pair (aliases
+        # applied); pass 2 = fuzzy fallback ONLY when each side resolves
+        # to exactly ONE archive club (look-alike guard).
+        picked = []
         for m in rows:
-            for is_home in (True, False):
-                n = m["home_team"] if is_home else m["away_team"]
-                if _canon(n) == tc or _fuzzy(_canon(n), tc) or _fuzzy(n, team):
-                    cand.setdefault(_canon(n), n)
-        if len(cand) == 1:
-            solo = next(iter(cand))
-            picked = [(m, _canon(m["home_team"]) == solo)
-                      for m in rows
-                      if _canon(m["home_team"]) == solo
-                      or _canon(m["away_team"]) == solo]
+            hc, ac = _canon(m["home_team"]), _canon(m["away_team"])
+            if hc == tc and ac == oc:
+                picked.append((m, True))
+            elif hc == oc and ac == tc:
+                picked.append((m, False))
+        if not picked:
+            names = {}
+            for m in rows:
+                names.setdefault(_canon(m["home_team"]), m["home_team"])
+                names.setdefault(_canon(m["away_team"]), m["away_team"])
+
+            def _solo(qc, qraw):
+                cand = {c for c, n in names.items()
+                        if c == qc or _fuzzy(c, qc) or _fuzzy(n, qraw)}
+                return next(iter(cand)) if len(cand) == 1 else None
+
+            t0, o0 = _solo(tc, team), _solo(oc, opponent)
+            if t0 and o0 and t0 != o0:
+                for m in rows:
+                    hc, ac = _canon(m["home_team"]), _canon(m["away_team"])
+                    if hc == t0 and ac == o0:
+                        picked.append((m, True))
+                    elif hc == o0 and ac == t0:
+                        picked.append((m, False))
+    else:
+        # Two-pass team matching. Pass 1 = exact canonical equality
+        # (aliases applied) — immune to look-alike clubs ("Inter"
+        # resolving to "Inter Club d'Escaldes" rows). Pass 2 = fuzzy
+        # fallback, used ONLY when nothing matched exactly, and only when
+        # it resolves to a SINGLE archive club; multiple fuzzy candidates
+        # mean ambiguity -> return no data instead of wrong data.
+        picked = [(m, _canon(m["home_team"]) == tc)
+                  for m in rows
+                  if _canon(m["home_team"]) == tc or _canon(m["away_team"]) == tc]
+        if not picked:
+            cand = {}
+            for m in rows:
+                for is_home in (True, False):
+                    n = m["home_team"] if is_home else m["away_team"]
+                    if _canon(n) == tc or _fuzzy(_canon(n), tc) or _fuzzy(n, team):
+                        cand.setdefault(_canon(n), n)
+            if len(cand) == 1:
+                solo = next(iter(cand))
+                picked = [(m, _canon(m["home_team"]) == solo)
+                          for m in rows
+                          if _canon(m["home_team"]) == solo
+                          or _canon(m["away_team"]) == solo]
     picked = picked[:limit]
     if not picked:
         con.close()
