@@ -84,9 +84,8 @@ function oddsCellHTML(sel,o,mid,has_hist){
  return `<div class="odd">
    <div class="sel">${sel}</div>
    <div class="row">
-     <span class="op" title="Opening Odds (SteamWatch)">${f2(o&&o.opening_odds)}</span>
-     <span class="cu ${clickable?'':'nodata'}" data-mid="${mid}" data-sel="${sel}"
-       title="${clickable?'Click: odds movement chart (SteamWatch history)':'Current Odds (SteamWatch)'}">${cu||'—'}</span>
+     <span class="op">${f2(o&&o.opening_odds)}</span>
+     <span class="cu ${clickable?'':'nodata'}" data-mid="${mid}" data-sel="${sel}">${cu||'—'}</span>
    </div>
    <div class="chg-row">${chgHTML(o)}</div>
  </div>`;}
