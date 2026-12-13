@@ -161,7 +161,7 @@ async function toggleChart(mid,sel){
    return v!=null&&p.timestamp;})
    .map(p=>({t:p.timestamp,v:sel==='1'?p.home_odds:sel==='X'?p.draw_odds:p.away_odds}))
    .sort((a,b)=>a.t<b.t?-1:1);
- if(!pts.length){box.innerHTML='<div class="loading">No confirmed odds history for this outcome yet from SteamWatch. Current saved odds are shown above.</div>';return;}
+ if(!pts.length){box.innerHTML='<div class="loading">No confirmed odds history</div>';return;}
  renderChart(box,pts,sel);
 }
 // Dec 9 2026 — rendering ported from Match-mode "Match Odds" chart
