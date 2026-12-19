@@ -5988,17 +5988,30 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
             continue
         raw_toks = [t for t in name.split() if t]
         toks = [_deacc(t).lower() for t in raw_toks]
+        # v12: cache order is 'LastName FirstName' (Waldemar Anton).
+        # Display order = 'FirstName LastName' (Anton Waldemar) per user.
+        if len(raw_toks) == 2:
+            disp = raw_toks[1] + " " + raw_toks[0]
+        else:
+            disp = name
         c = {
             "name": name,
+            "disp": disp,
             "in_pool": name.lower() in pool_names,
-            "full": _deacc(name).lower(),
-            "rev": (_deacc(" ".join(reversed(raw_toks))).lower()
-                    if len(raw_toks) == 2 else ""),
-            # surname (last token) + first initial of the other-name token
+            "full": _deacc(disp).lower(),          # display form first
+            "rev": _deacc(name).lower(),           # cache form second
+            # surname = FIRST token in cache order
+            "surname": toks[0] if toks else "",
             "initials": (toks[-1], toks[0][:1]) if len(toks) >= 2 else ("", ""),
             "tokens": [t for t in toks if len(t) >= 4],
         }
         squad_cands.append(c)
+    # surname uniqueness across the whole squad (v12)
+    from collections import Counter as _Counter
+    _sur_counts = _Counter(c["surname"] for c in squad_cands)
+    # v12d — team-name tokens for the fallback team-mention check
+    _tn = top_players[0].get("team_name", "") if top_players else ""
+    _team_tokens = list({t.lower() for t in _deacc(_tn).split() if len(t) >= 4})
 
     items = _lfn.news_items(team_id, uid, limit=200)
 
@@ -6023,7 +6036,9 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
     for r_ in recent:
         if r_["id"] in seen_ids:
             continue
+        raw_body = r_["body"]
         r_["body"] = _lfn._strip_tail(r_["body"])
+        r_["_rawbody"] = raw_body
         r_["is_new"] = ("news", str(r_["id"])) not in reads
         r_["_fallback"] = True
         items.append(r_)
@@ -6053,21 +6068,33 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
                 best_score, best_c, tie = sc, c, False
             elif sc == best_score and sc > 0:
                 tie = True
-        # v8: cross-team fallback rows must match the FULL name — a lone
-        # token ("Íñigo" the coach, "Abel" at Espanyol) is not enough.
-        # v11c: exception — a UNIQUE SURNAME token (cache order is
-        # 'Surname FirstName', so first token; >=4 chars; no other squad
-        # player shares it) is accepted: 'Gila порвал...' has no full name
-        # in the body, but 'Gila' is unambiguous inside Milan's squad.
-        if n.get("_fallback") and best_score < 900:
+        # v12b hard rules:
+        #  - news rows classified under ANOTHER team (team_id set and != our
+        #    team): FULL NAME ONLY — 'Antonio Nusa' (RB Leipzig rows) must
+        #    never attach to Dortmund's Anton Waldemar.
+        #  - fallback rows (team_id='') may use a UNIQUE SURNAME with
+        #    word-boundary check: 'Gila порвал...' ok; 'Anton' inside
+        #    'Antonio' never matches.
+        is_other_team = bool(n.get("team_id") and n.get("team_id") != team_id)
+        if is_other_team:
+            if best_score < 900:
+                continue
+        elif n.get("_fallback") and best_score < 900:
+            # v12d: surname shortcut needs the viewed team's name in the
+            # body — Real Madrid squad lists mentioning 'Bellingham' (Jude)
+            # must not attach to Jobe Bellingham (Dortmund), while
+            # 'Milan, tegola Gila' keeps matching.
+            team_mentioned = False
+            if _team_tokens:
+                raw_low = _deacc(n.get("_rawbody") or "").lower()
+                team_mentioned = any(
+                    t in hay or t in raw_low for t in _team_tokens)
             uniq_ok = False
-            if best_c is not None:
-                raw_toks = [t for t in best_c["name"].split() if t]
-                sur = _deacc(raw_toks[0]).lower() if raw_toks else ""
-                if len(sur) >= 4 and sur in hay:
-                    owners = [c for c in squad_cands
-                              if c["tokens"] and c["tokens"][0] == sur]
-                    uniq_ok = (len(owners) == 1 and best_c["in_pool"])
+            if team_mentioned and best_c is not None and not tie:
+                sur = best_c["surname"]
+                if (len(sur) >= 4 and _sur_counts.get(sur, 0) == 1
+                        and re.search(r"\b" + re.escape(sur) + r"\b", hay)):
+                    uniq_ok = best_c["in_pool"]
             if not uniq_ok:
                 continue
         if best_c is None or tie or not best_c["in_pool"]:
@@ -6083,8 +6110,8 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
             "source_url": n.get("source_url") or "",
             "player_raw": n.get("player") or "",
             "is_new": bool(n.get("is_new")),
-            "team_name": n.get("team_name") or "",
-            "p_name": matched["name"],
+            "team_name": matched["team_name"] or "",
+            "p_name": matched["disp"],
             "p_position": matched["position"] or matched["position_raw"] or "",
             "p_mv": matched["mv"] or "",
             "p_minutes": matched["minutes"],
@@ -6465,8 +6492,11 @@ def top_feed_players(team_id, n_mv: int = 5, n_min: int = 11):  # n_mv kept for 
         name = (p.get("name") or "").strip()
         if not name:
             continue
+        _raw_toks = [t for t in name.split() if t]
+        _disp = (_raw_toks[1] + " " + _raw_toks[0]) if len(_raw_toks) == 2 else name
         players.append({
             "name": name,
+            "disp": _disp,
             "position": (p.get("position") or "").strip(),
             "position_raw": (p.get("position_raw") or "").strip(),
             "mv": (p.get("market_value") or "").strip(),
@@ -6481,6 +6511,14 @@ def top_feed_players(team_id, n_mv: int = 5, n_min: int = 11):  # n_mv kept for 
     by_min = sorted(players, key=lambda x: x["minutes"], reverse=True)
     for p in by_min[:n_min]:
         p["top11_min"] = True
+    team_name = ""
+    try:
+        with open(path, "r", encoding="utf-8") as _f2:
+            team_name = ((json.load(_f2).get("team") or {}).get("name") or "")
+    except Exception:
+        pass
+    for p in by_min[:n_min]:
+        p["team_name"] = team_name
     return by_min[:n_min]
 
 
