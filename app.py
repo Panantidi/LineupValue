@@ -6126,8 +6126,10 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 .lfn-row { border-radius:10px; padding:14px 14px; margin-bottom:10px; }
 .lfn-body { font-size:14px; }
 .lfn-head h3 { font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:#333; margin:0 0 8px; }
-.lfn-markall { float:right; font-size:11px; font-weight:700; color:#5865f2; cursor:pointer;
-  text-transform:none; letter-spacing:0; }
+.lfn-head h3 { display:flex; align-items:center; justify-content:space-between; }
+.lfn-markall { font-size:11px; font-weight:700; color:#5865f2; cursor:pointer;
+  text-transform:none; letter-spacing:0; white-space:nowrap; flex-shrink:0;
+  padding-left:10px; }
 .lfn-markall:hover { text-decoration:underline; }
 .lfn-row { background:#fff; color:#0a0a0a; border:1px solid #e3e3e3;
   border-radius:8px; padding:10px 8px; margin-bottom:8px; cursor:pointer; }
@@ -6163,6 +6165,22 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 var TEAM_ID = "__TEAMID__";
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 function relTime(s) {
+  if (!s) return '';
+  var t = String(s).replace(' ', 'T');
+  // strip microseconds and normalize '+01' -> '+01:00' so Date can parse
+  t = t.replace(/(\.\d{1,6})/, '');
+  t = t.replace(/([+-]\d{2})$/, '$1:00');
+  var d = new Date(t);
+  if (isNaN(d.getTime())) return s;
+  var sec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (sec < 60) return sec + ' sec ago';
+  if (sec < 3600) return Math.floor(sec / 60) + ' min ago';
+  if (sec < 86400) return Math.floor(sec / 3600) + ' h ago';
+  if (sec < 7 * 86400) return Math.floor(sec / 86400) + ' d ago';
+  var dd = new Date(d);
+  return ('0' + dd.getDate()).slice(-2) + '.' + ('0' + (dd.getMonth() + 1)).slice(-2) + '.' + dd.getFullYear();
+}
+function relTimeOLD(s) {
   if (!s) return '';
   var t = new Date(String(s).replace(' ', 'T'));
   if (isNaN(t.getTime())) return s;
@@ -6231,7 +6249,7 @@ function renderList(items) {
       + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : '🔴 Not Read') + '</span>'
       + srcHtml + '</div>'
       + '<div class="pteam">' + esc(n.team_name || '') + ' · 👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
-      + '<div class="pstats">⭐ IMPACT: ' + (n.p_impact != null ? n.p_impact : '-') + ' · 🎽 APPS: ' + (n.p_apps || 0)
+      + '<div class="pstats">⭐ IMPACT: ' + (n.p_impact != null ? Number(n.p_impact).toFixed(2) : '-') + ' · 🎽 APPS: ' + (n.p_apps || 0)
       + ' · ⏱ MIN: ' + mins + ' · ⚽ GOALS: ' + (n.p_goals || 0) + ' · 👟 ASSISTS: ' + (n.p_assists || 0) + '</div>'
       + '<div class="lfn-body">' + esc(n.body) + '</div></div>';
   }
