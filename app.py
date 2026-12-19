@@ -5949,24 +5949,38 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
         return "".join(c for c in _ud.normalize("NFD", s or "")
                        if _ud.category(c) != "Mn")
 
-    # Dec 19 2026 v5 — matching tokens per player. Cache stores names as
-    # "FirstName LastName" (Flashscore order), news bodies may use either
-    # order, initials ("Moncayola J."), or accented forms ("Rubén García").
-    # Build: full name (both orders), plus each individual token >= 4 chars.
-    player_tokens: list[list[str]] = []
-    for p in top_players:
-        toks = [t for t in (p["name"] or "").split() if t]
-        low_toks = [_deacc(t).lower() for t in toks]
-        cands = set()
-        full = _deacc(p["name"] or "").lower()
-        if full:
-            cands.add(full)
-            if len(low_toks) == 2:
-                cands.add(_deacc(" ".join(reversed(toks))).lower())
-        for t in low_toks:
-            if len(t) >= 4:
-                cands.add(t)
-        player_tokens.append(sorted(cands, key=len, reverse=True))
+    # Dec 19 2026 v7 — match against the FULL squad, not just the pool.
+    # The best body match must BE the pool player; if a non-pool squad
+    # player (e.g. Conor Bradley) matches equally/better, the news is about
+    # someone else and must be dropped. Score: full name (either order) >
+    # "Surname I." initials > single token (longest; ties are ambiguous and
+    # skipped). Accents stripped on both sides.
+    try:
+        _squad_path = os.path.join("/home/openclaw/.openclaw/workspace",
+                                   f"_live_cache_{team_id}.json")
+        with open(_squad_path, "r", encoding="utf-8") as _f:
+            _squad = (json.load(_f).get("players") or [])
+    except Exception:
+        _squad = []
+    pool_names = {(p["name"] or "").lower() for p in top_players}
+    squad_cands: list[dict] = []
+    for p in _squad:
+        name = (p.get("name") or "").strip()
+        if not name:
+            continue
+        raw_toks = [t for t in name.split() if t]
+        toks = [_deacc(t).lower() for t in raw_toks]
+        c = {
+            "name": name,
+            "in_pool": name.lower() in pool_names,
+            "full": _deacc(name).lower(),
+            "rev": (_deacc(" ".join(reversed(raw_toks))).lower()
+                    if len(raw_toks) == 2 else ""),
+            # surname (last token) + first initial of the other-name token
+            "initials": (toks[-1], toks[0][:1]) if len(toks) >= 2 else ("", ""),
+            "tokens": [t for t in toks if len(t) >= 4],
+        }
+        squad_cands.append(c)
 
     items = _lfn.news_items(team_id, uid, limit=200)
 
@@ -5989,23 +6003,42 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
             continue
         r_["body"] = _lfn._strip_tail(r_["body"])
         r_["is_new"] = ("news", str(r_["id"])) not in reads
+        r_["_fallback"] = True
         items.append(r_)
 
     out: list[dict] = []
     for n in items:
         low = _deacc(n.get("body") or "").lower()
         pl = _deacc(n.get("player") or "").lower()
-        matched = None
-        # Longest (full-name) tokens first, then single tokens.
-        best_len = 0
-        for idx, p in enumerate(top_players):
-            for tok in player_tokens[idx]:
-                if len(tok) < 4 or len(tok) <= best_len:
-                    continue
-                if tok in low or tok in pl:
-                    matched = p
-                    best_len = len(tok)
-                    break
+        hay = (pl + "\n" + low) if pl else low
+        best_score, best_c, tie = 0, None, False
+        for c in squad_cands:
+            sc = 0
+            if c["full"] and c["full"] in hay:
+                sc = 1000 + len(c["full"])
+            elif c["rev"] and c["rev"] in hay:
+                sc = 900 + len(c["rev"])
+            else:
+                sur, ini = c["initials"]
+                if sur and (re.search(r"\b" + re.escape(sur) + r"\s+" + re.escape(ini) + r"\.", hay)
+                            or re.search(r"\b" + re.escape(ini) + r"\.\s+" + re.escape(sur) + r"\b", hay)):
+                    sc = 800 + len(sur)
+                else:
+                    for tok in c["tokens"]:
+                        if tok in hay and len(tok) > sc:
+                            sc = len(tok)
+            if sc > best_score:
+                best_score, best_c, tie = sc, c, False
+            elif sc == best_score and sc > 0:
+                tie = True
+        # v8: cross-team fallback rows must match the FULL name — a lone
+        # token ("Íñigo" the coach, "Abel" at Espanyol) is not enough.
+        if n.get("_fallback") and best_score < 900:
+            continue
+        if best_c is None or tie or not best_c["in_pool"]:
+            continue
+        matched = next((p for p in top_players
+                        if (p["name"] or "").lower() == best_c["name"].lower()), None)
         if matched is None:
             continue
         out.append({
