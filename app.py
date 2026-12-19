@@ -6008,9 +6008,13 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
     # mentions a TOP-11-MIN player of the viewed team. Dedupe by id.
     try:
         con = _lfn._con()
+        # v11: include NEEDS_REVIEW — alias-matcher often leaves hot news
+        # (Gila injury etc.) with team_id='' and status NEEDS_REVIEW; those
+        # were invisible to the fallback. Full-name-only rule still applies.
         recent = [dict(r) for r in con.execute(
-            "SELECT * FROM lf_news WHERE status IN ('CLASSIFIED','TEAM_ONLY') "
-            "ORDER BY created_at DESC LIMIT 400")]
+            "SELECT * FROM lf_news WHERE status IN "
+            "('CLASSIFIED','TEAM_ONLY','NEEDS_REVIEW') "
+            "ORDER BY created_at DESC LIMIT 800")]
         con.close()
     except Exception:
         recent = []
@@ -6051,8 +6055,21 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
                 tie = True
         # v8: cross-team fallback rows must match the FULL name — a lone
         # token ("Íñigo" the coach, "Abel" at Espanyol) is not enough.
+        # v11c: exception — a UNIQUE SURNAME token (cache order is
+        # 'Surname FirstName', so first token; >=4 chars; no other squad
+        # player shares it) is accepted: 'Gila порвал...' has no full name
+        # in the body, but 'Gila' is unambiguous inside Milan's squad.
         if n.get("_fallback") and best_score < 900:
-            continue
+            uniq_ok = False
+            if best_c is not None:
+                raw_toks = [t for t in best_c["name"].split() if t]
+                sur = _deacc(raw_toks[0]).lower() if raw_toks else ""
+                if len(sur) >= 4 and sur in hay:
+                    owners = [c for c in squad_cands
+                              if c["tokens"] and c["tokens"][0] == sur]
+                    uniq_ok = (len(owners) == 1 and best_c["in_pool"])
+            if not uniq_ok:
+                continue
         if best_c is None or tie or not best_c["in_pool"]:
             continue
         matched = next((p for p in top_players
