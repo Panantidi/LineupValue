@@ -2543,6 +2543,7 @@ def render_team_view(team_id: str, embed: str = "", _travel_opp: str = "") -> HT
             <button type="button" id="btn-test-rotowire" class="header-action-btn" onclick="testRotowireFRAN()" >🎯 Predicted XI</button>
             <button type="button" id="btn-starting-xi" class="header-action-btn" onclick="toggleStartingXI()">🏁 Starting XI</button>
             <button type="button" id="btn-upcoming" class="header-action-btn" onclick="window.open('/upcoming','_blank')">📅 Next Matches</button>
+            <button type="button" id="btn-top-news" class="header-action-btn" title="Only news about the TOP-11 players of the team by minutes played (MIN)" onclick="window.open('/lineup_ai/top5/{team_id}','_blank')">🔥 Top News</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
             <button type="button" id="btn-add-lineups" class="header-action-btn" onclick="toggleSection('bulk-lineup-panel-host', this, ['comparison-table-host'])">👥 Add Lineups</button>

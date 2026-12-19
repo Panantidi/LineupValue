@@ -5924,6 +5924,249 @@ async def ingest_live_event(payload: dict):
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
 
 
+
+
+@app.get("/lineup_ai/api/top_news_items")
+async def top_news_items(team_id: str = "", limit: int = 40, request: Request = None):
+    """Dec 19 2026 — 🔥 Top News items: the same LAST NEWS feed as under the
+    table (lineupnews lf_news), filtered to the team's player pool
+    pool = TOP-11 players by minutes played (MIN). Each item carries the
+    matched player's position, market value (MV) and APPS/G/A stats."""
+    import lineupnews as _lfn
+    if not team_id:
+        raise HTTPException(status_code=400, detail="team_id required")
+    if limit <= 0 or limit > 100:
+        limit = 40
+
+    uid = _lfn.account_for(request)
+    top_players = top_feed_players(team_id)
+
+    def _deacc(s: str) -> str:
+        import unicodedata as _ud
+        return "".join(c for c in _ud.normalize("NFD", s or "")
+                       if _ud.category(c) != "Mn")
+
+    # Dec 19 2026 v5 — matching tokens per player. Cache stores names as
+    # "FirstName LastName" (Flashscore order), news bodies may use either
+    # order, initials ("Moncayola J."), or accented forms ("Rubén García").
+    # Build: full name (both orders), plus each individual token >= 4 chars.
+    player_tokens: list[list[str]] = []
+    for p in top_players:
+        toks = [t for t in (p["name"] or "").split() if t]
+        low_toks = [_deacc(t).lower() for t in toks]
+        cands = set()
+        full = _deacc(p["name"] or "").lower()
+        if full:
+            cands.add(full)
+            if len(low_toks) == 2:
+                cands.add(_deacc(" ".join(reversed(toks))).lower())
+        for t in low_toks:
+            if len(t) >= 4:
+                cands.add(t)
+        player_tokens.append(sorted(cands, key=len, reverse=True))
+
+    items = _lfn.news_items(team_id, uid, limit=200)
+    out: list[dict] = []
+    for n in items:
+        low = _deacc(n.get("body") or "").lower()
+        pl = _deacc(n.get("player") or "").lower()
+        matched = None
+        # Longest (full-name) tokens first, then single tokens.
+        best_len = 0
+        for idx, p in enumerate(top_players):
+            for tok in player_tokens[idx]:
+                if len(tok) < 4 or len(tok) <= best_len:
+                    continue
+                if tok in low or tok in pl:
+                    matched = p
+                    best_len = len(tok)
+                    break
+        if matched is None:
+            continue
+        out.append({
+            "id": n.get("id"),
+            "created_at": n.get("created_at") or "",
+            "body": n.get("body") or "",
+            "source_url": n.get("source_url") or "",
+            "player_raw": n.get("player") or "",
+            "is_new": bool(n.get("is_new")),
+            "p_name": matched["name"],
+            "p_position": matched["position"] or matched["position_raw"] or "",
+            "p_mv": matched["mv"] or "",
+            "p_minutes": matched["minutes"],
+            "p_top11_min": matched["top11_min"],
+            "p_apps": matched["matches_played"],
+            "p_goals": matched["goals"],
+            "p_assists": matched["assists"],
+        })
+        if len(out) >= limit:
+            break
+    resp = JSONResponse({
+        "items": out, "count": len(out), "team_id": team_id,
+        "top_players": top_players,
+    })
+    resp.set_cookie("lfn_uid", uid, max_age=31536000, path="/", samesite="lax")
+    return resp
+
+
+@app.get("/lineup_ai/top5/{team_id}")
+async def top5_page(team_id: str):
+    """Dec 19 2026 — 🔥 Top News page (opened in a new tab from the Team
+    mode header). Rows look exactly like the LAST NEWS block under the
+    table (lfn-row), filtered to the player pool (TOP-5 by MV ∪ TOP-11 by
+    MIN); each row shows the player's position and market value (MV)."""
+    html = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🔥 Top News</title>
+<style>
+body { margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; background:#f4f5f9; color:#0a0a0a; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 18px 14px 40px; }
+h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
+.sub { color:#6b7280; font-size: 12px; margin-bottom: 12px; }
+.chips { margin-bottom: 16px; }
+.chip { display:inline-block; background:#eef1f8; border:1px solid #d8dde9; color:#374151;
+  border-radius: 999px; padding: 3px 10px; font-size: 12px; margin: 0 6px 6px 0; font-weight:600; }
+.chip-star { background:#fef9c3; border-color:#eab308; }
+.lfn-head h3 { font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:#333; margin:0 0 8px; }
+.lfn-markall { float:right; font-size:11px; font-weight:700; color:#5865f2; cursor:pointer;
+  text-transform:none; letter-spacing:0; }
+.lfn-markall:hover { text-decoration:underline; }
+.lfn-row { background:#fff; color:#0a0a0a; border:1px solid #e3e3e3;
+  border-radius:8px; padding:10px 8px; margin-bottom:8px; cursor:pointer; }
+.lfn-row:not(.lfn-new) { background:#d9d9d9; border-color:#bdbdbd; }
+.lfn-row:not(.lfn-new) .lfn-body { color:#6e6e6e; }
+.lfn-row:not(.lfn-new) .lfn-meta { color:#8a8a8a; }
+.lfn-row:not(.lfn-new) .lfn-src { color:#8a8a8a; }
+.lfn-row:not(.lfn-new) .lfn-tag { background:#c4c4c4; color:#5a5a5a; }
+.lfn-row:not(.lfn-new) .lfn-pinfo { color:#7a7ab0; }
+.lfn-meta { font-size:11px; color:#666; display:flex; gap:8px; flex-wrap:wrap;
+  align-items:center; margin-bottom:3px; }
+.lfn-tag { padding:1px 6px; border-radius:6px; font-size:10px; font-weight:800;
+  background:transparent; color:#333; min-width:52px; text-align:center;
+  display:inline-block; }
+.lfn-new-tag { background:#ff5470; color:#fff; font-weight:800; }
+.lfn-read-tag { background:transparent; color:#999; font-weight:700; }
+.lfn-pinfo { font-size:11px; font-weight:700; color:#5865f2; }
+.lfn-src { font-size:12px; font-weight:700; color:#5865f2; text-decoration:none; margin-left:4px; }
+.lfn-src:hover { text-decoration:underline; }
+.lfn-body { font-size:15px; line-height:1.5; color:#0a0a0a; font-weight:500; white-space:pre-wrap; }
+.lfn-empty { color:#999; font-size:13px; padding:8px 2px; }
+</style></head><body>
+<div class="wrap">
+  <h1>🔥 Top News</h1>
+  <div class="sub">News about the team's TOP-11 players by minutes played (MIN) &middot; APPS/G/A &middot; auto-refresh 5s</div>
+  <div class="chips" id="chips"></div>
+  <div class="lfn-head"><h3>LAST NEWS <span class="lfn-markall" id="markall">&#10003; Read all</span></h3></div>
+  <div id="list"><div class="lfn-empty">Loading news...</div></div>
+</div>
+<script>
+var TEAM_ID = "__TEAMID__";
+function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function relTime(s) {
+  if (!s) return '';
+  var t = new Date(String(s).replace(' ', 'T'));
+  if (isNaN(t.getTime())) return s;
+  var sec = Math.max(0, Math.floor((Date.now() - t.getTime()) / 1000));
+  if (sec < 60) return sec + ' sec ago';
+  if (sec < 3600) return Math.floor(sec / 60) + ' min ago';
+  if (sec < 86400) return Math.floor(sec / 3600) + ' h ago';
+  if (sec < 7 * 86400) return Math.floor(sec / 86400) + ' d ago';
+  var d = new Date(t);
+  return ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
+}
+function lsGet() { try { return JSON.parse(localStorage.getItem("lfn_state") || "{}"); } catch (e) { return {}; } }
+function lsSet(id, isRead) {
+  try {
+    var s = lsGet(); s[String(id)] = !!isRead;
+    var keys = Object.keys(s);
+    if (keys.length > 3000) { for (var i = 0; i < keys.length - 2000; i++) delete s[keys[i]]; }
+    localStorage.setItem("lfn_state", JSON.stringify(s));
+  } catch (e) {}
+}
+function applyState(row, isRead) {
+  if (isRead) row.classList.remove("lfn-new"); else row.classList.add("lfn-new");
+  var tag = row.querySelector(".lfn-new-tag,.lfn-read-tag");
+  if (tag) { tag.className = isRead ? "lfn-tag lfn-read-tag" : "lfn-tag lfn-new-tag"; tag.textContent = isRead ? "Read" : "Not Read"; }
+}
+function pinfo(n) {
+  var bits = [n.p_name || ''];
+  if (n.p_position) bits.push(n.p_position);
+  if (n.p_mv) bits.push(n.p_mv);
+  var stats = (n.p_apps || 0) + '/' + (n.p_goals || 0) + '/' + (n.p_assists || 0);
+  bits.push(stats);
+  return '👤 ' + bits.join(' · ');
+}
+function renderChips(players) {
+  var el = document.getElementById('chips');
+  if (!el) return;
+  if (!players.length) { el.innerHTML = '<span class="chip">—</span>'; return; }
+  var h = '';
+  for (var i = 0; i < players.length; i++) {
+    var p = players[i];
+    var mins = (p.minutes === 0 || p.minutes) ? (p.minutes + "'") : '-';
+    var stats = (p.matches_played || 0) + '/' + (p.goals || 0) + '/' + (p.assists || 0);
+    h += '<span class="chip">'
+      + esc(p.name) + ' · ' + esc(p.position || '-') + ' · ' + esc(p.mv || '-') + ' · ' + esc(mins)
+      + ' · ' + stats + '</span>';
+  }
+  el.innerHTML = h;
+}
+function renderList(items) {
+  var list = document.getElementById('list');
+  if (!items.length) { list.innerHTML = '<div class="lfn-empty">No news for TOP players yet</div>'; return; }
+  var stored = lsGet();
+  var html = '';
+  for (var i = 0; i < items.length; i++) {
+    var n = items[i];
+    var isRead = String(n.id) in stored ? !!stored[String(n.id)] : !n.is_new;
+    var playerHtml = n.p_name ? '<span class="lfn-pinfo">' + esc(pinfo(n)) + '</span>' : '';
+    var srcHtml = n.source_url ? '<a class="lfn-src" href="' + esc(n.source_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">Original</a>' : '';
+    html += '<div class="lfn-row' + (isRead ? '' : ' lfn-new') + '" data-id="' + esc(n.id) + '">'
+      + '<div class="lfn-meta"><span>' + esc(relTime(n.created_at)) + '</span>'
+      + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : 'Not Read') + '</span>'
+      + playerHtml + srcHtml + '</div>'
+      + '<div class="lfn-body">' + esc(n.body) + '</div></div>';
+  }
+  list.innerHTML = html;
+}
+document.getElementById('list').addEventListener('click', function(ev) {
+  var row = ev.target.closest('.lfn-row');
+  if (!row) return;
+  var isNew = row.classList.contains('lfn-new');
+  var willBeRead = isNew;
+  lsSet(row.dataset.id, willBeRead);
+  applyState(row, willBeRead);
+  fetch('/lineup_ai/api/news_read', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref_id: row.dataset.id, read: !isNew }) }).catch(function() {});
+});
+document.getElementById('markall').addEventListener('click', function(ev) {
+  ev.stopPropagation();
+  fetch('/lineup_ai/api/news_read_all', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ team_id: TEAM_ID }) })
+    .then(function(r) { return r.json(); }).then(function(d) {
+      if (!d.ok) return;
+      var rows = document.querySelectorAll('#list .lfn-row');
+      for (var i = 0; i < rows.length; i++) { lsSet(rows[i].dataset.id, true); applyState(rows[i], true); }
+    }).catch(function() {});
+});
+async function refresh() {
+  try {
+    var r = await fetch('/lineup_ai/api/top_news_items?team_id=' + encodeURIComponent(TEAM_ID) + '&limit=40', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    var d = await r.json();
+    renderChips(d.top_players || []);
+    renderList(d.items || []);
+  } catch (e) {}
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body></html>"""
+    html = html.replace("__TEAMID__", (team_id or "").replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;").replace("'", ""))
+    return HTMLResponse(content=html)
+
+
 @app.get("/lineup_ai/api/team_tweets")
 async def lineup_team_tweets(team_id: str = "", team_ids: str = "", limit: int = 20):
     """Return last N tweets matching any of the given teams.
@@ -6029,6 +6272,139 @@ async def lineup_team_tweets(team_id: str = "", team_ids: str = "", limit: int =
         if len(out) >= limit:
             break
     return {"tweets": out, "count": len(out), "team_ids": ids}
+
+
+
+
+
+def _mv_to_eur(s):
+    """Parse market value strings like '€52k' / '€3.5m' / '€12M' to EUR float."""
+    if not s:
+        return 0.0
+    s = str(s).upper().replace("€", "").replace(",", "").strip()
+    m = re.match(r"([\d.]+)\s*(K|M|TH|THOUSAND|MILLION|BN|B)?", s)
+    if not m:
+        return 0.0
+    try:
+        val = float(m.group(1))
+    except ValueError:
+        return 0.0
+    unit = m.group(2) or ""
+    if unit in ("M", "MILLION"):
+        val *= 1_000_000
+    elif unit in ("K", "TH", "THOUSAND"):
+        val *= 1_000
+    elif unit in ("BN", "B"):
+        val *= 1_000_000_000
+    return val
+
+
+def top_feed_players(team_id, n_mv: int = 5, n_min: int = 11):  # n_mv kept for signature compat, unused
+    """Dec 19 2026 — player pool for the 🔥 Top News feed.
+
+    Returns the union of:
+      - TOP-5 squad players by market value (MV)
+      - TOP-11 squad players by minutes played (MIN)
+    Each item: {name, position, position_raw, mv, mv_val, minutes, matches_played,
+    top5_mv (bool), top11_min (bool)}. Union order: MV top-5 first, then
+    MIN top-11 (deduped by name).
+    """
+    path = os.path.join("/home/openclaw/.openclaw/workspace", f"_live_cache_{team_id}.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            cache = json.load(f)
+    except Exception:
+        return []
+    players = []
+    for p in (cache.get("players") or []):
+        name = (p.get("name") or "").strip()
+        if not name:
+            continue
+        players.append({
+            "name": name,
+            "position": (p.get("position") or "").strip(),
+            "position_raw": (p.get("position_raw") or "").strip(),
+            "mv": (p.get("market_value") or "").strip(),
+            "mv_val": _mv_to_eur(p.get("market_value")),
+            "minutes": p.get("minutes_played") if isinstance(p.get("minutes_played"), (int, float)) else 0,
+            "matches_played": p.get("matches_played") if isinstance(p.get("matches_played"), (int, float)) else 0,
+            "goals": p.get("goals") if isinstance(p.get("goals"), (int, float)) else 0,
+            "assists": p.get("assists") if isinstance(p.get("assists"), (int, float)) else 0,
+            "top11_min": False,
+        })
+    # Dec 19 2026 v4 — pool is TOP-11 by minutes played (MIN) ONLY.
+    by_min = sorted(players, key=lambda x: x["minutes"], reverse=True)
+    for p in by_min[:n_min]:
+        p["top11_min"] = True
+    return by_min[:n_min]
+
+
+def top5_names(team_id):
+    """Back-compat helper."""
+    return [p["name"] for p in top_feed_players(team_id)]
+
+
+@app.get("/lineup_ai/api/top5_tweets")
+async def lineup_top5_tweets(team_id: str = "", limit: int = 20):
+    """Dec 19 2026 — Top News (Team mode): only news mentioning the TOP-5
+    players of the team by market value (MV). Same 5-filter pipeline as
+    team_tweets (kw_pass, blacklist, relevant, gate, dedupe)."""
+    if limit <= 0 or limit > 50:
+        limit = 20
+    if not team_id:
+        raise HTTPException(status_code=400, detail="team_id required")
+
+    top_players = top_feed_players(team_id)
+    player_names = [p["name"] for p in top_players]
+    kw_includes = _load_phrases(KEYWORDS_INCLUDE_PATH)
+
+    ensure_db()
+    con = sqlite3.connect(DB_PATH)
+    try:
+        conds = []
+        args: list = []
+        for n in player_names:
+            conds.append("LOWER(t.text) LIKE ?")
+            args.append(f"%{n.lower()}%")
+        if not conds:
+            return {"tweets": [], "count": 0, "team_id": team_id, "top5": player_names, "top_players": top_players}
+        where = " OR ".join(conds)
+        sql = (
+            "SELECT t.tweet_id, t.created_at, t.source_username, t.text, t.url, t.media_url, t.media_type "
+            "FROM tweets t "
+            "INNER JOIN tweet_status s ON s.tweet_id = t.tweet_id "
+            "WHERE t.kw_pass=1 AND t.kw_blacklist_hit=0 "
+            "AND s.relevant=1 "
+            "AND (s.gate_decision IS NULL OR s.gate_decision IN ('YES','BYPASS')) "
+            "AND s.duplicate_of IS NULL "
+            f"AND ({where}) "
+            "ORDER BY t.created_at DESC LIMIT ?"
+        )
+        args.append(limit * 3)
+        rows = con.execute(sql, args).fetchall()
+    finally:
+        con.close()
+
+    out: list[dict] = []
+    for tweet_id, created_at, source_username, text, url, media_url, media_type in rows:
+        if not text:
+            continue
+        text_low = text.lower()
+        matched = sorted({n for n in player_names if n.lower() in text_low})
+        out.append({
+            "tweet_id": tweet_id,
+            "created_at": created_at,
+            "source_username": source_username or "",
+            "text": text,
+            "url": url or "",
+            "media_url": media_url or "",
+            "media_type": media_type or "",
+            "matched_players": matched,
+            "matched_keywords": sorted({kw for kw in kw_includes if kw and kw.lower() in text_low}),
+        })
+        if len(out) >= limit:
+            break
+    return {"tweets": out, "count": len(out), "team_id": team_id, "top5": player_names, "top_players": top_players}
 
 
 def _cleanup_old_tweets(max_age_days: int = 7) -> int:
