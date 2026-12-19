@@ -5930,8 +5930,11 @@ async def ingest_live_event(payload: dict):
 async def top_news_items(team_id: str = "", limit: int = 40, request: Request = None):
     """Dec 19 2026 — 🔥 Top News items: the same LAST NEWS feed as under the
     table (lineupnews lf_news), filtered to the team's player pool
-    pool = TOP-11 players by minutes played (MIN). Each item carries the
-    matched player's position, market value (MV) and APPS/G/A stats."""
+    pool = TOP-11 players by minutes played (MIN). Team-filtered rows are
+    merged with a body-scan fallback (news mis-classified under the opponent
+    team still shows when its body names a pool player). Each item carries
+    the matched player's team, position, MV, APPS/G/A and impact score
+    (MIN / (APPS * 17.1))."""
     import lineupnews as _lfn
     if not team_id:
         raise HTTPException(status_code=400, detail="team_id required")
@@ -5966,6 +5969,28 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
         player_tokens.append(sorted(cands, key=len, reverse=True))
 
     items = _lfn.news_items(team_id, uid, limit=200)
+
+    # Dec 19 2026 v6 — fallback: some hot news is classified under the
+    # OPPONENT team (alias matcher grabs "Hull" from "Araujo ... против
+    # Hull"). Scan the latest unfiltered rows and append those whose body
+    # mentions a TOP-11-MIN player of the viewed team. Dedupe by id.
+    try:
+        con = _lfn._con()
+        recent = [dict(r) for r in con.execute(
+            "SELECT * FROM lf_news WHERE status IN ('CLASSIFIED','TEAM_ONLY') "
+            "ORDER BY created_at DESC LIMIT 400")]
+        con.close()
+    except Exception:
+        recent = []
+    reads = _lfn._reads(uid)
+    seen_ids = {int(n["id"]) for n in items if n.get("id") is not None}
+    for r_ in recent:
+        if r_["id"] in seen_ids:
+            continue
+        r_["body"] = _lfn._strip_tail(r_["body"])
+        r_["is_new"] = ("news", str(r_["id"])) not in reads
+        items.append(r_)
+
     out: list[dict] = []
     for n in items:
         low = _deacc(n.get("body") or "").lower()
@@ -5990,6 +6015,7 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
             "source_url": n.get("source_url") or "",
             "player_raw": n.get("player") or "",
             "is_new": bool(n.get("is_new")),
+            "team_name": n.get("team_name") or "",
             "p_name": matched["name"],
             "p_position": matched["position"] or matched["position_raw"] or "",
             "p_mv": matched["mv"] or "",
@@ -5998,9 +6024,11 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
             "p_apps": matched["matches_played"],
             "p_goals": matched["goals"],
             "p_assists": matched["assists"],
+            "p_impact": (round(matched["minutes"] / (matched["matches_played"] * 17.1), 2)
+                         if matched["matches_played"] else 0.0),
         })
-        if len(out) >= limit:
-            break
+    out.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    out = out[:limit]
     resp = JSONResponse({
         "items": out, "count": len(out), "team_id": team_id,
         "top_players": top_players,
@@ -6024,10 +6052,12 @@ body { margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; b
 .wrap { max-width: 1000px; margin: 0 auto; padding: 18px 14px 40px; }
 h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 .sub { color:#6b7280; font-size: 12px; margin-bottom: 12px; }
-.chips { margin-bottom: 16px; }
-.chip { display:inline-block; background:#eef1f8; border:1px solid #d8dde9; color:#374151;
-  border-radius: 999px; padding: 3px 10px; font-size: 12px; margin: 0 6px 6px 0; font-weight:600; }
-.chip-star { background:#fef9c3; border-color:#eab308; }
+.pteam { font-size:13px; font-weight:800; letter-spacing:1px; color:#111;
+  text-transform:uppercase; margin-bottom:6px; }
+.pline { font-size:14px; font-weight:700; color:#1f2937; margin-bottom:6px; }
+.pstats { font-size:13px; line-height:1.55; color:#1f2937; font-weight:600;
+  background:#f6f7fb; border:1px solid #e3e6ef; border-radius:8px;
+  padding:8px 10px; margin-bottom:6px; }
 .lfn-head h3 { font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:#333; margin:0 0 8px; }
 .lfn-markall { float:right; font-size:11px; font-weight:700; color:#5865f2; cursor:pointer;
   text-transform:none; letter-spacing:0; }
@@ -6054,10 +6084,7 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 .lfn-empty { color:#999; font-size:13px; padding:8px 2px; }
 </style></head><body>
 <div class="wrap">
-  <h1>🔥 Top News</h1>
-  <div class="sub">News about the team's TOP-11 players by minutes played (MIN) &middot; APPS/G/A &middot; auto-refresh 5s</div>
-  <div class="chips" id="chips"></div>
-  <div class="lfn-head"><h3>LAST NEWS <span class="lfn-markall" id="markall">&#10003; Read all</span></h3></div>
+  <div class="lfn-head"><h3><span class="lfn-markall" id="markall">&#10003; Read all</span></h3></div>
   <div id="list"><div class="lfn-empty">Loading news...</div></div>
 </div>
 <script>
@@ -6089,29 +6116,6 @@ function applyState(row, isRead) {
   var tag = row.querySelector(".lfn-new-tag,.lfn-read-tag");
   if (tag) { tag.className = isRead ? "lfn-tag lfn-read-tag" : "lfn-tag lfn-new-tag"; tag.textContent = isRead ? "Read" : "Not Read"; }
 }
-function pinfo(n) {
-  var bits = [n.p_name || ''];
-  if (n.p_position) bits.push(n.p_position);
-  if (n.p_mv) bits.push(n.p_mv);
-  var stats = (n.p_apps || 0) + '/' + (n.p_goals || 0) + '/' + (n.p_assists || 0);
-  bits.push(stats);
-  return '👤 ' + bits.join(' · ');
-}
-function renderChips(players) {
-  var el = document.getElementById('chips');
-  if (!el) return;
-  if (!players.length) { el.innerHTML = '<span class="chip">—</span>'; return; }
-  var h = '';
-  for (var i = 0; i < players.length; i++) {
-    var p = players[i];
-    var mins = (p.minutes === 0 || p.minutes) ? (p.minutes + "'") : '-';
-    var stats = (p.matches_played || 0) + '/' + (p.goals || 0) + '/' + (p.assists || 0);
-    h += '<span class="chip">'
-      + esc(p.name) + ' · ' + esc(p.position || '-') + ' · ' + esc(p.mv || '-') + ' · ' + esc(mins)
-      + ' · ' + stats + '</span>';
-  }
-  el.innerHTML = h;
-}
 function renderList(items) {
   var list = document.getElementById('list');
   if (!items.length) { list.innerHTML = '<div class="lfn-empty">No news for TOP players yet</div>'; return; }
@@ -6120,12 +6124,20 @@ function renderList(items) {
   for (var i = 0; i < items.length; i++) {
     var n = items[i];
     var isRead = String(n.id) in stored ? !!stored[String(n.id)] : !n.is_new;
-    var playerHtml = n.p_name ? '<span class="lfn-pinfo">' + esc(pinfo(n)) + '</span>' : '';
+    var mv = String(n.p_mv || '');
+    if (mv.slice(-1) === 'm') mv = mv.slice(0, -1) + 'M';
     var srcHtml = n.source_url ? '<a class="lfn-src" href="' + esc(n.source_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">Original</a>' : '';
     html += '<div class="lfn-row' + (isRead ? '' : ' lfn-new') + '" data-id="' + esc(n.id) + '">'
+      + '<div class="pteam">' + esc(n.team_name || '') + '</div>'
+      + '<div class="pline">👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
+      + '<div class="pstats">⭐️ IMPACT SCORE: ' + (n.p_impact != null ? n.p_impact : '-') + '<br>'
+      + '🎽 APPS: ' + (n.p_apps || 0) + '<br>'
+      + '⏱️ MINUTES: ' + (n.p_minutes || 0) + '<br>'
+      + '⚽️ GOALS: ' + (n.p_goals || 0) + '<br>'
+      + '👟 ASSISTS: ' + (n.p_assists || 0) + '</div>'
       + '<div class="lfn-meta"><span>' + esc(relTime(n.created_at)) + '</span>'
       + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : 'Not Read') + '</span>'
-      + playerHtml + srcHtml + '</div>'
+      + srcHtml + '</div>'
       + '<div class="lfn-body">' + esc(n.body) + '</div></div>';
   }
   list.innerHTML = html;
@@ -6155,7 +6167,6 @@ async function refresh() {
     var r = await fetch('/lineup_ai/api/top_news_items?team_id=' + encodeURIComponent(TEAM_ID) + '&limit=40', { credentials: 'same-origin' });
     if (!r.ok) return;
     var d = await r.json();
-    renderChips(d.top_players || []);
     renderList(d.items || []);
   } catch (e) {}
 }
