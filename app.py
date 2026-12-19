@@ -5926,6 +5926,9 @@ async def ingest_live_event(payload: dict):
 
 
 
+_topnews_last_prune = 0.0
+
+
 @app.get("/lineup_ai/api/top_news_items")
 async def top_news_items(team_id: str = "", limit: int = 40, request: Request = None):
     """Dec 19 2026 — 🔥 Top News items: the same LAST NEWS feed as under the
@@ -5943,6 +5946,21 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
 
     uid = _lfn.account_for(request)
     top_players = top_feed_players(team_id)
+
+    # Dec 19 2026 v9 — Top News cache TTL: news older than 7 days is
+    # DELETED from lf_news (throttled to once per 10 min per process).
+    global _topnews_last_prune
+    try:
+        import time as _time
+        if _time.time() - _topnews_last_prune > 600:
+            _topnews_last_prune = _time.time()
+            _c = _lfn._con()
+            _c.execute(
+                "DELETE FROM lf_news WHERE created_at < datetime('now', '-7 days')")
+            _c.commit()
+            _c.close()
+    except Exception:
+        pass
 
     def _deacc(s: str) -> str:
         import unicodedata as _ud
@@ -6062,8 +6080,13 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
         })
     out.sort(key=lambda x: x.get("created_at") or "", reverse=True)
     out = out[:limit]
+    team_counts: dict = {}
+    for it in out:
+        tn = (it.get("team_name") or "").strip() or "—"
+        team_counts[tn] = team_counts.get(tn, 0) + 1
     resp = JSONResponse({
         "items": out, "count": len(out), "team_id": team_id,
+        "team_counts": team_counts,
         "top_players": top_players,
     })
     resp.set_cookie("lfn_uid", uid, max_age=31536000, path="/", samesite="lax")
@@ -6082,15 +6105,26 @@ async def top5_page(team_id: str):
 <title>🔥 Top News</title>
 <style>
 body { margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; background:#f4f5f9; color:#0a0a0a; }
-.wrap { max-width: 1000px; margin: 0 auto; padding: 18px 14px 40px; }
+.wrap { max-width: 100%; margin: 0; padding: 18px 18px 40px; }
+.layout { display:flex; gap:16px; align-items:flex-start; }
+.side { flex:0 0 230px; background:#fff; border:1px solid #e3e6ef; border-radius:10px;
+  padding:10px; position:sticky; top:12px; max-height:calc(100vh - 24px); overflow-y:auto; }
+.side h3 { font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:#333; margin:0 0 8px; }
+.side-team { display:flex; justify-content:space-between; align-items:center; padding:6px 8px;
+  border-radius:6px; cursor:pointer; font-size:13px; font-weight:600; color:#1f2937; }
+.side-team:hover { background:#f0f3fa; }
+.side-team.on { background:#e8edff; color:#043fb6; }
+.side-count { font-size:11px; font-weight:800; background:#eef1f8; border-radius:999px;
+  padding:1px 8px; color:#374151; }
+.main { flex:1 1 auto; min-width:0; }
 h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 .sub { color:#6b7280; font-size: 12px; margin-bottom: 12px; }
-.pteam { font-size:13px; font-weight:800; letter-spacing:1px; color:#111;
-  text-transform:uppercase; margin-bottom:6px; }
-.pline { font-size:14px; font-weight:700; color:#1f2937; margin-bottom:6px; }
-.pstats { font-size:13px; line-height:1.55; color:#1f2937; font-weight:600;
-  background:#f6f7fb; border:1px solid #e3e6ef; border-radius:8px;
-  padding:8px 10px; margin-bottom:6px; }
+.pteam { font-size:14px; font-weight:800; letter-spacing:1px; color:#111;
+  text-transform:uppercase; margin-bottom:8px; }
+.pline { font-size:15px; font-weight:700; color:#1f2937; margin-bottom:8px; }
+.pstats { font-size:13px; color:#1f2937; font-weight:600; margin-bottom:8px; }
+.lfn-row { border-radius:10px; padding:14px 14px; margin-bottom:10px; }
+.lfn-body { font-size:14px; }
 .lfn-head h3 { font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:#333; margin:0 0 8px; }
 .lfn-markall { float:right; font-size:11px; font-weight:700; color:#5865f2; cursor:pointer;
   text-transform:none; letter-spacing:0; }
@@ -6117,8 +6151,13 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 .lfn-empty { color:#999; font-size:13px; padding:8px 2px; }
 </style></head><body>
 <div class="wrap">
-  <div class="lfn-head"><h3><span class="lfn-markall" id="markall">&#10003; Read all</span></h3></div>
-  <div id="list"><div class="lfn-empty">Loading news...</div></div>
+  <div class="layout">
+    <div class="side" id="side"><h3>Teams</h3><div class="lfn-empty">…</div></div>
+    <div class="main">
+      <div class="lfn-head"><h3><span class="lfn-markall" id="markall">&#10003; Read all</span></h3></div>
+      <div id="list"><div class="lfn-empty">Loading news...</div></div>
+    </div>
+  </div>
 </div>
 <script>
 var TEAM_ID = "__TEAMID__";
@@ -6149,30 +6188,54 @@ function applyState(row, isRead) {
   var tag = row.querySelector(".lfn-new-tag,.lfn-read-tag");
   if (tag) { tag.className = isRead ? "lfn-tag lfn-read-tag" : "lfn-tag lfn-new-tag"; tag.textContent = isRead ? "Read" : "Not Read"; }
 }
+var TEAM_FILTER = '';
+function renderSide(counts) {
+  var el = document.getElementById('side');
+  if (!el) return;
+  var names = Object.keys(counts).sort(function(a, b) { return counts[b] - counts[a]; });
+  var h = '<h3>Teams</h3>';
+  h += '<div class="side-team' + (TEAM_FILTER === '' ? ' on' : '') + '" data-t="">All <span class="side-count">'
+    + names.reduce(function(s, n) { return s + counts[n]; }, 0) + '</span></div>';
+  for (var i = 0; i < names.length; i++) {
+    var t = names[i];
+    h += '<div class="side-team' + (TEAM_FILTER === t ? ' on' : '') + '" data-t="' + esc(t) + '">'
+      + esc(t) + ' <span class="side-count">' + counts[t] + '</span></div>';
+  }
+  el.innerHTML = h;
+  var rows = el.querySelectorAll('.side-team');
+  for (var j = 0; j < rows.length; j++) {
+    rows[j].addEventListener('click', function() {
+      TEAM_FILTER = this.getAttribute('data-t') || '';
+      renderSide(window._lastCounts || {});
+      renderList(window._lastItems || []);
+    });
+  }
+}
 function renderList(items) {
   var list = document.getElementById('list');
   if (!items.length) { list.innerHTML = '<div class="lfn-empty">No news for TOP players yet</div>'; return; }
   var stored = lsGet();
   var html = '';
+  var shown = 0;
   for (var i = 0; i < items.length; i++) {
     var n = items[i];
+    if (TEAM_FILTER && (n.team_name || '') !== TEAM_FILTER) continue;
+    shown++;
     var isRead = String(n.id) in stored ? !!stored[String(n.id)] : !n.is_new;
     var mv = String(n.p_mv || '');
     if (mv.slice(-1) === 'm') mv = mv.slice(0, -1) + 'M';
-    var srcHtml = n.source_url ? '<a class="lfn-src" href="' + esc(n.source_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">Original</a>' : '';
+    var mins = String(n.p_minutes || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var srcHtml = n.source_url ? '<a class="lfn-src" href="' + esc(n.source_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔗 Original</a>' : '';
     html += '<div class="lfn-row' + (isRead ? '' : ' lfn-new') + '" data-id="' + esc(n.id) + '">'
-      + '<div class="pteam">' + esc(n.team_name || '') + '</div>'
-      + '<div class="pline">👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
-      + '<div class="pstats">⭐️ IMPACT SCORE: ' + (n.p_impact != null ? n.p_impact : '-') + '<br>'
-      + '🎽 APPS: ' + (n.p_apps || 0) + '<br>'
-      + '⏱️ MINUTES: ' + (n.p_minutes || 0) + '<br>'
-      + '⚽️ GOALS: ' + (n.p_goals || 0) + '<br>'
-      + '👟 ASSISTS: ' + (n.p_assists || 0) + '</div>'
-      + '<div class="lfn-meta"><span>' + esc(relTime(n.created_at)) + '</span>'
-      + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : 'Not Read') + '</span>'
+      + '<div class="lfn-meta"><span>🕒 ' + esc(relTime(n.created_at)) + '</span>'
+      + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : '🔴 Not Read') + '</span>'
       + srcHtml + '</div>'
+      + '<div class="pteam">' + esc(n.team_name || '') + ' · 👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
+      + '<div class="pstats">⭐ IMPACT: ' + (n.p_impact != null ? n.p_impact : '-') + ' · 🎽 APPS: ' + (n.p_apps || 0)
+      + ' · ⏱ MIN: ' + mins + ' · ⚽ GOALS: ' + (n.p_goals || 0) + ' · 👟 ASSISTS: ' + (n.p_assists || 0) + '</div>'
       + '<div class="lfn-body">' + esc(n.body) + '</div></div>';
   }
+  if (!shown) html = '<div class="lfn-empty">No news' + (TEAM_FILTER ? ' for ' + esc(TEAM_FILTER) : '') + ' yet</div>';
   list.innerHTML = html;
 }
 document.getElementById('list').addEventListener('click', function(ev) {
@@ -6200,7 +6263,10 @@ async function refresh() {
     var r = await fetch('/lineup_ai/api/top_news_items?team_id=' + encodeURIComponent(TEAM_ID) + '&limit=40', { credentials: 'same-origin' });
     if (!r.ok) return;
     var d = await r.json();
-    renderList(d.items || []);
+    window._lastItems = d.items || [];
+    window._lastCounts = d.team_counts || {};
+    renderSide(window._lastCounts);
+    renderList(window._lastItems);
   } catch (e) {}
 }
 refresh();
