@@ -6049,6 +6049,7 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
         pl = _deacc(n.get("player") or "").lower()
         hay = (pl + "\n" + low) if pl else low
         best_score, best_c, tie = 0, None, False
+        best_pool_score, best_pool_c = 0, None
         for c in squad_cands:
             sc = 0
             if c["full"] and c["full"] in hay:
@@ -6068,6 +6069,10 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
                 best_score, best_c, tie = sc, c, False
             elif sc == best_score and sc > 0:
                 tie = True
+            # v13d: best in-pool match (for own-team rows)
+            if c["in_pool"]:
+                if sc > best_pool_score:
+                    best_pool_score, best_pool_c = sc, c
         # v12b hard rules:
         #  - news rows classified under ANOTHER team (team_id set and != our
         #    team): FULL NAME ONLY — 'Antonio Nusa' (RB Leipzig rows) must
@@ -6097,7 +6102,16 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
                     uniq_ok = best_c["in_pool"]
             if not uniq_ok:
                 continue
-        if best_c is None or tie or not best_c["in_pool"]:
+        # v13: tie only blocks cross-team/fallback rows; for same-team rows
+        # two pool-token matches = squad-list/XI news about the team's own
+        # players — attribute to the longest match.
+        is_own_row = bool(n.get("team_id") and n.get("team_id") == team_id)
+        if is_own_row and best_pool_c is not None:
+            # squad-list/XI news: any pool player mentioned qualifies
+            best_c, tie = best_pool_c, False
+        if not is_own_row and (tie or best_c is None or not best_c["in_pool"]):
+            continue
+        if best_c is None:
             continue
         matched = next((p for p in top_players
                         if (p["name"] or "").lower() == best_c["name"].lower()), None)
@@ -6163,6 +6177,10 @@ body { margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; b
 .main { flex:1 1 auto; min-width:0; }
 h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 .sub { color:#6b7280; font-size: 12px; margin-bottom: 12px; }
+.days { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.day-chip { display:inline-block; background:#fff; border:1px solid #d8dde9; color:#374151;
+  border-radius:999px; padding:4px 12px; font-size:12px; font-weight:700; cursor:pointer; }
+.day-chip.on { background:#043fb6; border-color:#043fb6; color:#fff; }
 .pteam { font-size:14px; font-weight:800; letter-spacing:1px; color:#111;
   text-transform:uppercase; margin-bottom:8px; }
 .pline { font-size:15px; font-weight:700; color:#1f2937; margin-bottom:8px; }
@@ -6200,6 +6218,7 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
   <div class="layout">
     <div class="side" id="side"><h3>Teams</h3><div class="lfn-empty">…</div></div>
     <div class="main">
+      <div class="days" id="days"></div>
       <div class="lfn-head"><h3><span class="lfn-markall" id="markall">&#10003; Read all</span></h3></div>
       <div id="list"><div class="lfn-empty">Loading news...</div></div>
     </div>
@@ -6251,6 +6270,35 @@ function applyState(row, isRead) {
   if (tag) { tag.className = isRead ? "lfn-tag lfn-read-tag" : "lfn-tag lfn-new-tag"; tag.textContent = isRead ? "Read" : "Not Read"; }
 }
 var TEAM_FILTER = '';
+var DAY_FILTER = '';
+function fmtDay(dstr) {
+  var p = String(dstr || '').slice(0, 10).split('-');
+  return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : '';
+}
+function renderDays(items) {
+  var el = document.getElementById('days');
+  if (!el) return;
+  var counts = {};
+  for (var i = 0; i < items.length; i++) {
+    var d = String(items[i].created_at || '').slice(0, 10);
+    if (d) counts[d] = (counts[d] || 0) + 1;
+  }
+  var days = Object.keys(counts).sort().reverse();
+  var h = '<span class="day-chip' + (DAY_FILTER === '' ? ' on' : '') + '" data-d="">All (' + items.length + ')</span>';
+  for (var j = 0; j < days.length; j++) {
+    h += '<span class="day-chip' + (DAY_FILTER === days[j] ? ' on' : '') + '" data-d="' + days[j] + '">'
+      + fmtDay(days[j]) + ' (' + counts[days[j]] + ')</span>';
+  }
+  el.innerHTML = h;
+  var chips = el.querySelectorAll('.day-chip');
+  for (var k = 0; k < chips.length; k++) {
+    chips[k].addEventListener('click', function() {
+      DAY_FILTER = this.getAttribute('data-d') || '';
+      renderDays(window._lastItems || []);
+      renderList(window._lastItems || []);
+    });
+  }
+}
 function renderSide(counts) {
   var el = document.getElementById('side');
   if (!el) return;
@@ -6281,6 +6329,7 @@ function renderList(items) {
   var shown = 0;
   for (var i = 0; i < items.length; i++) {
     var n = items[i];
+    if (DAY_FILTER && String(n.created_at || '').slice(0, 10) !== DAY_FILTER) continue;
     if (TEAM_FILTER && (n.team_name || '') !== TEAM_FILTER) continue;
     shown++;
     var isRead = String(n.id) in stored ? !!stored[String(n.id)] : !n.is_new;
@@ -6328,6 +6377,7 @@ async function refresh() {
     window._lastItems = d.items || [];
     window._lastCounts = d.team_counts || {};
     renderSide(window._lastCounts);
+    renderDays(window._lastItems);
     renderList(window._lastItems);
   } catch (e) {}
 }
