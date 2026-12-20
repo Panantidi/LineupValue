@@ -6217,12 +6217,17 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
         #    name in the raw body ('Milan, tegola Gila')
         row_team = n.get("team_id") or ""
         if row_team:
-            if best_c is not None and best_c.get("team_id") == row_team:
-                if best_pool_c is not None:
-                    # squad-list/XI news: any pool player mentioned qualifies
-                    best_c, tie = best_pool_c, False
-            elif best_score >= 900:
-                pass  # full-name cross-team match -> player's team
+            # v21: full-name match always wins (precision: 'Antonio Nusa'
+            # full name beats Dortmund's 'Anton' token); otherwise a
+            # token-level match of the ROW'S OWN TOP-11 player qualifies
+            # (squad-list/XI news, v13 rule) - fixes shadowing when an
+            # out-of-squad name token outscores the pool match (player
+            # 'Everton' at Nice vs 'Garner J.' at Everton).
+            if (best_c is not None and best_score >= 900
+                    and best_c["in_pool"]):
+                pass
+            elif best_pool_c is not None:
+                best_c, tie = best_pool_c, False
             else:
                 continue
         else:
