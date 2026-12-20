@@ -6263,10 +6263,6 @@ body { margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; b
 .main { flex:1 1 auto; min-width:0; }
 h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 .sub { color:#6b7280; font-size: 12px; margin-bottom: 12px; }
-.days { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
-.day-chip { display:inline-block; background:#fff; border:1px solid #d8dde9; color:#374151;
-  border-radius:999px; padding:4px 12px; font-size:12px; font-weight:700; cursor:pointer; }
-.day-chip.on { background:#043fb6; border-color:#043fb6; color:#fff; }
 .pteam { font-size:14px; font-weight:800; letter-spacing:1px; color:#111;
   text-transform:uppercase; margin-bottom:8px; }
 .pline { font-size:15px; font-weight:700; color:#1f2937; margin-bottom:8px; }
@@ -6304,7 +6300,6 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
   <div class="layout">
     <div class="side" id="side"><h3>Teams</h3><div class="lfn-empty">…</div></div>
     <div class="main">
-      <div class="days" id="days"></div>
       <div class="lfn-head"><h3><span class="lfn-markall" id="markall">&#10003; Read all</span></h3></div>
       <div id="list"><div class="lfn-empty">Loading news...</div></div>
     </div>
@@ -6356,53 +6351,37 @@ function applyState(row, isRead) {
   if (tag) { tag.className = isRead ? "lfn-tag lfn-read-tag" : "lfn-tag lfn-new-tag"; tag.textContent = isRead ? "Read" : "Not Read"; }
 }
 var TEAM_FILTER = '';
-var DAY_FILTER = '';
-function fmtDay(dstr) {
-  var p = String(dstr || '').slice(0, 10).split('-');
-  return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : '';
-}
-function renderDays(items) {
-  var el = document.getElementById('days');
-  if (!el) return;
-  var counts = {};
-  for (var i = 0; i < items.length; i++) {
-    var d = String(items[i].created_at || '').slice(0, 10);
-    if (d) counts[d] = (counts[d] || 0) + 1;
-  }
-  var days = Object.keys(counts).sort().reverse();
-  var h = '<span class="day-chip' + (DAY_FILTER === '' ? ' on' : '') + '" data-d="">All (' + items.length + ')</span>';
-  for (var j = 0; j < days.length; j++) {
-    h += '<span class="day-chip' + (DAY_FILTER === days[j] ? ' on' : '') + '" data-d="' + days[j] + '">'
-      + fmtDay(days[j]) + ' (' + counts[days[j]] + ')</span>';
-  }
-  el.innerHTML = h;
-  var chips = el.querySelectorAll('.day-chip');
-  for (var k = 0; k < chips.length; k++) {
-    chips[k].addEventListener('click', function() {
-      DAY_FILTER = this.getAttribute('data-d') || '';
-      renderDays(window._lastItems || []);
-      renderList(window._lastItems || []);
-    });
-  }
-}
-function renderSide(counts) {
+function renderSide() {
   var el = document.getElementById('side');
   if (!el) return;
-  var names = Object.keys(counts).sort(function(a, b) { return counts[b] - counts[a]; });
+  var items = window._lastItems || [];
+  var stored = lsGet();
+  var totals = {}, unread = {};
+  for (var i = 0; i < items.length; i++) {
+    var n = items[i];
+    var t = n.team_name || '\u2014';
+    totals[t] = (totals[t] || 0) + 1;
+    var isRead = String(n.id) in stored ? !!stored[String(n.id)] : !n.is_new;
+    if (!isRead) unread[t] = (unread[t] || 0) + 1;
+  }
+  var names = Object.keys(totals).sort(function(a, b) {
+    return (unread[b] || 0) - (unread[a] || 0) || totals[b] - totals[a];
+  });
+  var allUnread = 0;
+  for (var t2 in unread) allUnread += unread[t2];
   var h = '<h3>Teams</h3>';
-  h += '<div class="side-team' + (TEAM_FILTER === '' ? ' on' : '') + '" data-t="">All <span class="side-count">'
-    + names.reduce(function(s, n) { return s + counts[n]; }, 0) + '</span></div>';
-  for (var i = 0; i < names.length; i++) {
-    var t = names[i];
-    h += '<div class="side-team' + (TEAM_FILTER === t ? ' on' : '') + '" data-t="' + esc(t) + '">'
-      + esc(t) + ' <span class="side-count">' + counts[t] + '</span></div>';
+  h += '<div class="side-team' + (TEAM_FILTER === '' ? ' on' : '') + '" data-t="">All <span class="side-count">' + allUnread + '</span></div>';
+  for (var i2 = 0; i2 < names.length; i2++) {
+    var t3 = names[i2];
+    h += '<div class="side-team' + (TEAM_FILTER === t3 ? ' on' : '') + '" data-t="' + esc(t3) + '">'
+      + esc(t3) + ' <span class="side-count">' + (unread[t3] || 0) + '</span></div>';
   }
   el.innerHTML = h;
   var rows = el.querySelectorAll('.side-team');
   for (var j = 0; j < rows.length; j++) {
     rows[j].addEventListener('click', function() {
       TEAM_FILTER = this.getAttribute('data-t') || '';
-      renderSide(window._lastCounts || {});
+      renderSide();
       renderList(window._lastItems || []);
     });
   }
@@ -6415,7 +6394,6 @@ function renderList(items) {
   var shown = 0;
   for (var i = 0; i < items.length; i++) {
     var n = items[i];
-    if (DAY_FILTER && String(n.created_at || '').slice(0, 10) !== DAY_FILTER) continue;
     if (TEAM_FILTER && (n.team_name || '') !== TEAM_FILTER) continue;
     shown++;
     var isRead = String(n.id) in stored ? !!stored[String(n.id)] : !n.is_new;
@@ -6425,7 +6403,7 @@ function renderList(items) {
     var srcHtml = n.source_url ? '<a class="lfn-src" href="' + esc(n.source_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔗 Original</a>' : '';
     html += '<div class="lfn-row' + (isRead ? '' : ' lfn-new') + '" data-id="' + esc(n.id) + '">'
       + '<div class="lfn-meta"><span>🕒 ' + esc(relTime(n.created_at)) + '</span>'
-      + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : '🔴 Not Read') + '</span>'
+      + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : 'Not Read') + '</span>'
       + srcHtml + '</div>'
       + '<div class="pteam">' + esc(n.team_name || '') + ' · 👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
       + '<div class="pstats">⭐ IMPACT: ' + (n.p_impact != null ? Number(n.p_impact).toFixed(2) : '-') + ' · 🎽 APPS: ' + (n.p_apps || 0)
@@ -6442,6 +6420,7 @@ document.getElementById('list').addEventListener('click', function(ev) {
   var willBeRead = isNew;
   lsSet(row.dataset.id, willBeRead);
   applyState(row, willBeRead);
+  renderSide();
   fetch('/lineup_ai/api/news_read', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ref_id: row.dataset.id, read: !isNew }) }).catch(function() {});
 });
@@ -6453,6 +6432,7 @@ document.getElementById('markall').addEventListener('click', function(ev) {
       if (!d.ok) return;
       var rows = document.querySelectorAll('#list .lfn-row');
       for (var i = 0; i < rows.length; i++) { lsSet(rows[i].dataset.id, true); applyState(rows[i], true); }
+      renderSide();
     }).catch(function() {});
 });
 async function refresh() {
@@ -6461,9 +6441,7 @@ async function refresh() {
     if (!r.ok) return;
     var d = await r.json();
     window._lastItems = d.items || [];
-    window._lastCounts = d.team_counts || {};
-    renderSide(window._lastCounts);
-    renderDays(window._lastItems);
+    renderSide();
     renderList(window._lastItems);
   } catch (e) {}
 }
