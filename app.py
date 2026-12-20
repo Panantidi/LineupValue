@@ -6253,6 +6253,7 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
             "player_raw": n.get("player") or "",
             "is_new": bool(n.get("is_new")),
             "team_name": best_c["team_name"] or "",
+            "p_team_id": best_c["team_id"] or "",
             "p_name": best_c["disp"],
             "p_position": (best_c["p"].get("position") or "").strip() or (best_c["p"].get("position_raw") or "").strip(),
             "p_mv": (_mp.get("market_value") or "").strip(),
@@ -6306,6 +6307,8 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 .sub { color:#6b7280; font-size: 12px; margin-bottom: 12px; }
 .pteam { font-size:14px; font-weight:800; letter-spacing:1px; color:#111;
   text-transform:uppercase; margin-bottom:8px; }
+.pteam-link { color:#5865f2; cursor:pointer; }
+.pteam-link:hover { text-decoration:underline; }
 .pline { font-size:15px; font-weight:700; color:#1f2937; margin-bottom:8px; }
 .pstats { font-size:13px; color:#1f2937; font-weight:600; margin-bottom:8px; }
 .lfn-row { border-radius:10px; padding:14px 14px; margin-bottom:10px; }
@@ -6391,6 +6394,15 @@ function applyState(row, isRead) {
   var tag = row.querySelector(".lfn-new-tag,.lfn-read-tag");
   if (tag) { tag.className = isRead ? "lfn-tag lfn-read-tag" : "lfn-tag lfn-new-tag"; tag.textContent = isRead ? "Read" : "Not Read"; }
 }
+function openTeamMatch(tid) {
+  if (!tid) { alert('No team id'); return; }
+  fetch('/lineup_ai/api/team_next_match?team_id=' + encodeURIComponent(tid), { credentials: 'same-origin' })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d && d.ok && d.url) window.open(d.url, '_blank');
+      else alert('No upcoming match in Archive' + (d && d.error ? ' (' + d.error + ')' : ''));
+    }).catch(function() { alert('Request failed'); });
+}
 var TEAM_FILTER = '';
 function renderSide() {
   var el = document.getElementById('side');
@@ -6446,7 +6458,7 @@ function renderList(items) {
       + '<div class="lfn-meta"><span>🕒 ' + esc(relTime(n.created_at)) + '</span>'
       + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : 'Not Read') + '</span>'
       + srcHtml + '</div>'
-      + '<div class="pteam">' + esc(n.team_name || '') + ' · 👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
+      + '<div class="pteam"><span class="pteam-link" data-tid="' + esc(n.p_team_id || '') + '">' + esc(n.team_name || '') + '</span> · 👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
       + '<div class="pstats">⭐ Impact Score: ' + (n.p_impact != null ? Number(n.p_impact).toFixed(2) : '-') + ' · 🎽 APPS: ' + (n.p_apps || 0)
       + ' · ⏱ MIN: ' + mins + ' · ⚽ GOALS: ' + (n.p_goals || 0) + ' · 👟 ASSISTS: ' + (n.p_assists || 0) + '</div>'
       + '<div class="lfn-body">' + esc(n.body) + '</div></div>';
@@ -6455,6 +6467,8 @@ function renderList(items) {
   list.innerHTML = html;
 }
 document.getElementById('list').addEventListener('click', function(ev) {
+  var tl = ev.target.closest('.pteam-link');
+  if (tl) { ev.stopPropagation(); openTeamMatch(tl.getAttribute('data-tid')); return; }
   var row = ev.target.closest('.lfn-row');
   if (!row) return;
   var isNew = row.classList.contains('lfn-new');
@@ -6492,6 +6506,39 @@ setInterval(refresh, 5000);
 </body></html>"""
     html = html.replace("__TEAMID__", (team_id or "").replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;").replace("'", ""))
     return HTMLResponse(content=html)
+
+
+@app.get("/lineup_ai/api/team_next_match")
+async def lineup_team_next_match(team_id: str = ""):
+    """v20 — next upcoming match (Archive/SteamWatch) for a Top News team;
+    returns the URL of the existing LV Match-mode analysis page (players
+    table) via upcoming_matches.open_match_url."""
+    if not team_id:
+        raise HTTPException(status_code=400, detail="team_id required")
+    try:
+        import upcoming_matches as _um
+        _t = _topnews_build_team(team_id)
+        tname = (_t or {}).get("team_name") or ""
+        if not tname:
+            return JSONResponse({"ok": False, "error": "team_not_found"})
+        data = _um.upcoming_list()
+        ch = _um._canon(tname)
+        best, best_ko = None, None
+        for it in data.get("items", []):
+            m = it["match"]
+            if not (_um._fuzzy(_um._canon(m["home_team"] or ""), ch)
+                    or _um._fuzzy(_um._canon(m["away_team"] or ""), ch)
+                    or _um._fuzzy(m["home_team"] or "", tname)
+                    or _um._fuzzy(m["away_team"] or "", tname)):
+                continue
+            ko = m.get("kickoff_at") or ""
+            if best is None or ko < best_ko:
+                best, best_ko = m["id"], ko
+        if best is None:
+            return JSONResponse({"ok": False, "error": "no_upcoming_match"})
+        return JSONResponse(_um.open_match_url(best))
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
 
 @app.get("/lineup_ai/api/team_tweets")
