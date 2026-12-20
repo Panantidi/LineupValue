@@ -6314,6 +6314,11 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
   text-transform:uppercase; margin-bottom:8px; }
 .pteam-link { color:#5865f2; cursor:pointer; }
 .pteam-link:hover { text-decoration:underline; }
+.lfn-del { font-size:11px; font-weight:800; color:#ff5470; background:transparent;
+  border:1px solid #ff5470; border-radius:6px; padding:1px 8px; cursor:pointer;
+  margin-left:auto; flex-shrink:0; }
+.lfn-del:hover { background:#ff5470; color:#fff; }
+.lfn-row.lfn-removed { display:none; }
 .pline { font-size:15px; font-weight:700; color:#1f2937; margin-bottom:8px; }
 .pstats { font-size:13px; color:#1f2937; font-weight:600; margin-bottom:8px; }
 .lfn-row { border-radius:10px; padding:14px 14px; margin-bottom:10px; }
@@ -6462,7 +6467,7 @@ function renderList(items) {
     html += '<div class="lfn-row' + (isRead ? '' : ' lfn-new') + '" data-id="' + esc(n.id) + '">'
       + '<div class="lfn-meta"><span>🕒 ' + esc(relTime(n.created_at)) + '</span>'
       + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : 'Not Read') + '</span>'
-      + srcHtml + '</div>'
+      + srcHtml + '<button class="lfn-del" data-del="' + esc(n.id) + '">✕ Delete</button></div>'
       + '<div class="pteam"><span class="pteam-link" data-tid="' + esc(n.p_team_id || '') + '">' + esc(n.team_name || '') + '</span> · 👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
       + '<div class="pstats">⭐ Impact Score: ' + (n.p_impact != null ? Number(n.p_impact).toFixed(2) : '-') + ' · 🎽 APPS: ' + (n.p_apps || 0)
       + ' · ⏱ MIN: ' + mins + ' · ⚽ GOALS: ' + (n.p_goals || 0) + ' · 👟 ASSISTS: ' + (n.p_assists || 0) + '</div>'
@@ -6472,6 +6477,22 @@ function renderList(items) {
   list.innerHTML = html;
 }
 document.getElementById('list').addEventListener('click', function(ev) {
+  var dl = ev.target.closest('.lfn-del');
+  if (dl) {
+    ev.stopPropagation();
+    if (!confirm('Delete this news?')) return;
+    fetch('/lineup_ai/api/top_news_delete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: Number(dl.getAttribute('data-del')) }) })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d || !d.ok) { alert('Delete failed'); return; }
+        var items = window._lastItems || [];
+        window._lastItems = items.filter(function(n) { return String(n.id) !== dl.getAttribute('data-del'); });
+        renderSide();
+        renderList(window._lastItems);
+      }).catch(function() { alert('Delete failed'); });
+    return;
+  }
   var tl = ev.target.closest('.pteam-link');
   if (tl) { ev.stopPropagation(); openTeamMatch(tl.getAttribute('data-tid')); return; }
   var row = ev.target.closest('.lfn-row');
@@ -6511,6 +6532,26 @@ setInterval(refresh, 5000);
 </body></html>"""
     html = html.replace("__TEAMID__", (team_id or "").replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;").replace("'", ""))
     return HTMLResponse(content=html)
+
+
+@app.post("/lineup_ai/api/top_news_delete")
+async def top_news_delete(request: Request):
+    """v22 — delete one lf_news row from the Top News feed (permanently,
+    shared with the under-table LAST NEWS block)."""
+    try:
+        obj = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="bad json")
+    try:
+        nid = int(obj.get("id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="id required")
+    import lineupnews as _lfn
+    con = _lfn._con()
+    cur = con.execute("DELETE FROM lf_news WHERE id=?", (nid,))
+    con.commit()
+    con.close()
+    return JSONResponse({"ok": bool(cur.rowcount)})
 
 
 @app.get("/lineup_ai/api/team_next_match")
