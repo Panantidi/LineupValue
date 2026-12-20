@@ -6441,7 +6441,7 @@ function renderList(items) {
     var mv = String(n.p_mv || '');
     if (mv.slice(-1) === 'm') mv = mv.slice(0, -1) + 'M';
     var mins = String(n.p_minutes || 0);
-    var srcHtml = n.source_url ? '<a class="lfn-src" href="' + esc(n.source_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔗 Original</a>' : '';
+    var srcHtml = n.source_url ? '<a class="lfn-src" href="' + esc(n.source_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">Original</a>' : '';
     html += '<div class="lfn-row' + (isRead ? '' : ' lfn-new') + '" data-id="' + esc(n.id) + '">'
       + '<div class="lfn-meta"><span>🕒 ' + esc(relTime(n.created_at)) + '</span>'
       + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : 'Not Read') + '</span>'
