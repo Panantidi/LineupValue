@@ -6547,11 +6547,23 @@ async def top_news_delete(request: Request):
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="id required")
     import lineupnews as _lfn
-    con = _lfn._con()
-    cur = con.execute("DELETE FROM lf_news WHERE id=?", (nid,))
-    con.commit()
-    con.close()
-    return JSONResponse({"ok": bool(cur.rowcount)})
+    import time as _time
+    last_err = ""
+    for _attempt in range(5):
+        try:
+            con = _lfn._con()
+            cur = con.execute("DELETE FROM lf_news WHERE id=?", (nid,))
+            con.commit()
+            con.close()
+            return JSONResponse({"ok": bool(cur.rowcount)})
+        except Exception as e:  # noqa: BLE001
+            last_err = f"{type(e).__name__}: {e}"
+            try:
+                con.close()
+            except Exception:
+                pass
+            _time.sleep(0.6)
+    return JSONResponse({"ok": False, "error": last_err}, status_code=500)
 
 
 @app.get("/lineup_ai/api/team_next_match")
