@@ -5961,6 +5961,36 @@ def _topnews_build_team(tid):
             "goals": _p.get("goals") if isinstance(_p.get("goals"), (int, float)) else 0,
             "assists": _p.get("assists") if isinstance(_p.get("assists"), (int, float)) else 0,
         })
+    # v17 — Impact Score: EXACT formula from the team table
+    # (lineup_team_view.py): Y = max(Apps)*90; GK = (R/Y)*10*0.75;
+    # field: ((G + 0.9*T)/R)*1000*coeff_attack + (R/Y)*10*coeff_min
+    # (FW .75/.25, MF .55/.45, DF .45/.55, else .35/.65).
+    _max_apps = 0
+    for _p in _squad:
+        _a = _p.get("matches_played")
+        if isinstance(_a, (int, float)) and _a > _max_apps:
+            _max_apps = int(_a)
+    _Y = _max_apps * 90
+    for _p in _squad:
+        _R = _p.get("minutes_played") if isinstance(_p.get("minutes_played"), (int, float)) else 0
+        _S = _p.get("goals") if isinstance(_p.get("goals"), (int, float)) else 0
+        _T = _p.get("assists") if isinstance(_p.get("assists"), (int, float)) else 0
+        _G = (_p.get("position") or "").strip().upper()
+        if _Y <= 0 or _R == 0:
+            _imp = 0.0
+        elif _G == 'GK':
+            _imp = (_R / _Y) * 10 * 0.75
+        else:
+            if _G == 'FW':
+                _ca, _cm = 0.75, 0.25
+            elif _G == 'MF':
+                _ca, _cm = 0.55, 0.45
+            elif _G == 'DF':
+                _ca, _cm = 0.45, 0.55
+            else:
+                _ca, _cm = 0.35, 0.65
+            _imp = ((_S + 0.9 * _T) / _R) * 1000 * _ca + (_R / _Y) * 10 * _cm
+        _p["impact"] = round(_imp, 2)
     _pool.sort(key=lambda x: x["minutes"], reverse=True)
     return {"team_id": tid, "team_name": _tname, "pool": _pool[:11], "squad": _squad}
 
@@ -6220,7 +6250,7 @@ async def top_news_items(team_id: str = "", limit: int = 40, request: Request = 
             "p_apps": _apps,
             "p_goals": _mp.get("goals") if isinstance(_mp.get("goals"), (int, float)) else 0,
             "p_assists": _mp.get("assists") if isinstance(_mp.get("assists"), (int, float)) else 0,
-            "p_impact": (round(_mins / (_apps * 17.1), 2) if _apps else 0.0),
+            "p_impact": (_mp.get("impact") if isinstance(_mp.get("impact"), (int, float)) else 0.0),
         })
     out.sort(key=lambda x: x.get("created_at") or "", reverse=True)
     out = out[:limit]
@@ -6399,14 +6429,14 @@ function renderList(items) {
     var isRead = String(n.id) in stored ? !!stored[String(n.id)] : !n.is_new;
     var mv = String(n.p_mv || '');
     if (mv.slice(-1) === 'm') mv = mv.slice(0, -1) + 'M';
-    var mins = String(n.p_minutes || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var mins = String(n.p_minutes || 0);
     var srcHtml = n.source_url ? '<a class="lfn-src" href="' + esc(n.source_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔗 Original</a>' : '';
     html += '<div class="lfn-row' + (isRead ? '' : ' lfn-new') + '" data-id="' + esc(n.id) + '">'
       + '<div class="lfn-meta"><span>🕒 ' + esc(relTime(n.created_at)) + '</span>'
       + '<span class="lfn-tag ' + (isRead ? 'lfn-read-tag' : 'lfn-new-tag') + '">' + (isRead ? 'Read' : 'Not Read') + '</span>'
       + srcHtml + '</div>'
       + '<div class="pteam">' + esc(n.team_name || '') + ' · 👤 ' + esc(n.p_name || '') + ' · ' + esc(n.p_position || '') + ' · ' + esc(mv || '-') + '</div>'
-      + '<div class="pstats">⭐ IMPACT: ' + (n.p_impact != null ? Number(n.p_impact).toFixed(2) : '-') + ' · 🎽 APPS: ' + (n.p_apps || 0)
+      + '<div class="pstats">⭐ Impact Score: ' + (n.p_impact != null ? Number(n.p_impact).toFixed(2) : '-') + ' · 🎽 APPS: ' + (n.p_apps || 0)
       + ' · ⏱ MIN: ' + mins + ' · ⚽ GOALS: ' + (n.p_goals || 0) + ' · 👟 ASSISTS: ' + (n.p_assists || 0) + '</div>'
       + '<div class="lfn-body">' + esc(n.body) + '</div></div>';
   }
