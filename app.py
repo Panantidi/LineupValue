@@ -6298,11 +6298,11 @@ h1 { font-size: 20px; margin: 4px 0 4px; color:#043fb6; }
 </style></head><body>
 <div class="wrap">
   <div class="layout">
-    <div class="side" id="side"><h3>Teams</h3><div class="lfn-empty">…</div></div>
     <div class="main">
       <div class="lfn-head"><h3><span class="lfn-markall" id="markall">&#10003; Read all</span></h3></div>
       <div id="list"><div class="lfn-empty">Loading news...</div></div>
     </div>
+    <div class="side" id="side"><h3>Teams</h3><div class="lfn-empty">…</div></div>
   </div>
 </div>
 <script>
