@@ -6427,9 +6427,7 @@ function renderSide() {
     var isRead = String(n.id) in stored ? !!stored[String(n.id)] : !n.is_new;
     if (!isRead) unread[t] = (unread[t] || 0) + 1;
   }
-  var names = Object.keys(totals).sort(function(a, b) {
-    return (unread[b] || 0) - (unread[a] || 0) || totals[b] - totals[a];
-  });
+  var names = Object.keys(totals).sort(function(a, b) { return a.localeCompare(b); });
   var allUnread = 0;
   for (var t2 in unread) allUnread += unread[t2];
   var h = '<h3>Teams</h3>';
