@@ -5931,7 +5931,7 @@ _topnews_last_prune = 0.0
 # Dec 19 2026 v14 - union squad cache for the Top News feed: TOP-11 (by MIN)
 # of EVERY team that has news in lf_news (not only the team whose page is
 # open). Rebuilt at most once per 10 min.
-_topnews_squads_cache = {"ts": 0.0, "teams": []}
+_topnews_squads_cache = {"ts": 0.0, "teams": [], "mtimes": None}
 
 
 def _topnews_build_team(tid):
@@ -5996,9 +5996,8 @@ def _topnews_build_team(tid):
 
 
 def _topnews_union_squads():
-    import time as _time
-    if _topnews_squads_cache["teams"] and _time.time() - _topnews_squads_cache["ts"] < 600:
-        return _topnews_squads_cache["teams"]
+    """v18 — rebuilt as soon as ANY live-cache file changes (squad refresh),
+    not on a fixed 10-min TTL: APPS/MIN/G/A must always match the table."""
     try:
         import lineupnews as _lfn2
         _c = _lfn2._con()
@@ -6007,15 +6006,27 @@ def _topnews_union_squads():
         _c.close()
     except Exception:
         tids = []
-    teams = []
+    _ws = "/home/openclaw/.openclaw/workspace"
+    _mtimes = []
     for tid in tids:
+        try:
+            _mtimes.append((tid, os.path.getmtime(os.path.join(_ws, f"_live_cache_{tid}.json"))))
+        except OSError:
+            _mtimes.append((tid, 0.0))
+    _mtimes.sort()
+    _cch = _topnews_squads_cache
+    if _cch["teams"] and _cch.get("mtimes") == _mtimes:
+        return _cch["teams"]
+    teams = []
+    for tid, _mt in _mtimes:
         _t = _topnews_build_team(tid)
         if _t:
             teams.append(_t)
     if teams:
-        _topnews_squads_cache["ts"] = _time.time()
-        _topnews_squads_cache["teams"] = teams
-    return _topnews_squads_cache["teams"]
+        _cch["ts"] = _mtimes[-1][1] if _mtimes else 0.0
+        _cch["teams"] = teams
+        _cch["mtimes"] = _mtimes
+    return _cch["teams"]
 
 
 @app.get("/lineup_ai/api/top_news_items")
